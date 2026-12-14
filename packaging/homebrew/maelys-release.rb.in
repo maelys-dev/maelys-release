@@ -1,10 +1,9 @@
 # typed: strict
 # frozen_string_literal: true
 
-# Rendered by the socle's own tap workflow from this template: @VERSION@,
-# @URL@ and @SHA256@ become the source archive of one tag. Nothing new is
-# published -- the archive is the one GitHub builds from the tag, and the
-# release of this repository stays the signed tag alone.
+# The socle's tap workflow fills in the source archive URL, checksum, and
+# version from one tag. The archive is the one GitHub builds from the tag,
+# and the release of this repository stays the signed tag alone.
 #
 # That archive carries INSTALLED.pin, which git expands at archive time, so
 # an installed copy names the commit it was cut from and can write the pin a
