@@ -36,6 +36,13 @@ envelope on stderr; exit 0 completed, 1 failed, 2 a validation that found
 violations. It runs from a checkout at a tag, or installed. Every command, its
 options and effect are in [docs/cli.md](docs/cli.md), generated from `describe`.
 
+For Bash, Zsh or Fish, `maelys-release completion install zsh` shows the files
+the installer would change. Add `--apply` to install, then run the printed
+`source` command in the current shell. Replace `zsh` with `bash` or `fish` as
+needed. Rerun the installation after updating maelys-release to refresh the
+catalog. `maelys-release completion SHELL` prints the script for manual setup.
+To apply a specific reviewed plan, pass its fingerprint with `--apply --expect`.
+
 ### Installing it, or running it from a checkout
 
 ```sh

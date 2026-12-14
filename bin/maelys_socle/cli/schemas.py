@@ -10,6 +10,24 @@ from ..constants import MECHANISMS
 
 # ---- the catalog --------------------------------------------------------------
 
+COMPLETION_INSTALL_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["mode", "shell", "files", "catalog", "activate", "fingerprint"],
+    "properties": {
+        "mode": {"enum": ["plan", "apply"]},
+        "shell": {"enum": list(cli.SHELLS)},
+        "files": {"type": "array", "minItems": 1, "items": {
+            "type": "object", "additionalProperties": False, "required": ["path", "kind", "action"],
+            "properties": {"path": {"type": "string", "minLength": 1},
+                           "kind": {"enum": ["script", "managed-block"]},
+                           "action": {"enum": ["create", "update", "unchanged"]}},
+        }},
+        "catalog": {"type": "object", "additionalProperties": False, "required": ["version"],
+                    "properties": {"version": {"type": "string", "minLength": 1}}},
+        "activate": {"type": "string", "minLength": 1},
+        "fingerprint": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    },
+}
 CHECKS_SCHEMA = {"type": "array", "items": {"type": "object", "required": ["status", "message", "scope"],
                                            "properties": {"status": {"type": "string"}, "message": {"type": "string"},
                                                           "scope": {"enum": ["conventions", "release"]}}}}
