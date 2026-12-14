@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.69.0 — 2026-12-14
 
 - Install Bash, Zsh and Fish completion with `completion install SHELL --apply`.
   The default plan lists the files and their changes. An installation manages
