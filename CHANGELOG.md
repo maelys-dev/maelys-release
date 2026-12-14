@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.69.0 — 2026-12-14
 
 - Install Bash, Zsh and Fish completion with `completion install SHELL --apply`.
   The default plan lists the files and their changes. An installation manages
   its own startup block where needed and prints the exact command to activate
   the catalog in the current shell.
+- **Impact.** [asks: nothing] [writes: completion install] Existing products
+  require no change. The new command writes only the operator's shell setup
+  when invoked with `--apply`.
 
 ## 0.68.0 — 2026-11-13
 
