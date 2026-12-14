@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Install Bash, Zsh and Fish completion with `completion install SHELL --apply`.
+  The default plan lists the files and their changes. An installation manages
+  its own startup block where needed and prints the exact command to activate
+  the catalog in the current shell.
+
 ## 0.68.0 — 2026-11-13
 
 - **`cut --left PATH`: a file that keeps the old version as history.**

@@ -15,13 +15,14 @@ from maelys_cli import Invocation
 
 from .. import adoption, authorship, cut, dependencies, inspection, migration, protect, rehearse, signers
 from .. import socle_origin
-from ..commands import new, preflight, render, self_test, vendor
+from ..commands import completion, new, preflight, render, self_test, vendor
 from ..constants import DEFAULT_IMAGE, PLATFORMS, PRODUCT, PROGRAM
 from ..context import Context
 from ..tap import handle_tap
 from .program import SocleProgram
 from .schemas import (
-    CHECKS_SCHEMA, CHECK_SCHEMA, CUT_SCHEMA, DIR_OPERAND, DOCS_CONTRACT_OPTION, FILES_SCHEMA, MECHANISM_OPTION,
+    CHECKS_SCHEMA, CHECK_SCHEMA, COMPLETION_INSTALL_SCHEMA, CUT_SCHEMA, DIR_OPERAND, DOCS_CONTRACT_OPTION,
+    FILES_SCHEMA, MECHANISM_OPTION,
     MECHANISM_SCHEMA, PRIVACY_SCHEMA, SOCLE_OPTIONS, SOCLE_SCHEMA, STATUS_LINE, STRINGS, WORKFLOW_GRAPH,
 )
 from .texts import TEXT
@@ -55,6 +56,11 @@ def build(context: Context) -> SocleProgram:
         return cut.handle_cut(invocation, context, lambda project: socle_origin.release_signers(context, project))
 
     return SocleProgram(PROGRAM, PRODUCT, context.socle_version(), [
+        cli.transaction("completion.install", "completion install",
+                        "Plan or install catalog completion for the selected shell.",
+                        completion.handle_install, expect=True,
+                        operands=[cli.operand("SHELL", "Shell whose completion is installed.", choices=list(cli.SHELLS))],
+                        schema=COMPLETION_INSTALL_SCHEMA),
         cli.transaction("migrate", "migrate",
                         "Move a product's prose into the documentation repository with its history and out of the product;"
                         " plan without --apply.",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .. import authorship, signers
 from ..adoption import text_adopt
+from ..commands.completion import text_install
 from ..commands.new import text_new
 from ..commands.preflight import text_preflight
 from ..cut import text_cut
@@ -16,6 +17,7 @@ from ..tap import text_tap
 
 
 TEXT = {
+    "completion.install": text_install,
     "migrate": text_migrate,
     "new": text_new,
     "adopt": text_adopt,
