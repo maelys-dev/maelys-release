@@ -26,6 +26,8 @@ class CutHost(fixtures.FakeHost):
         self.environment = {**product.env, "GIT_ALLOW_PROTOCOL": "file"}
         self.pull = None
         self.conclusion = "success"
+        self.checkless_shas = set()
+        self.advance_on_check_sha = None
         self.fail_verification = False
         # What GitHub says of the signature of the pull request's head.
         self.signature = {"verified": True, "reason": "valid"}
@@ -80,9 +82,16 @@ class CutHost(fixtures.FakeHost):
             return "ok", {"sha": heads[0], "commit": {"verification": dict(self.signature)}}
         if self.pull and "mergeCommit" in self.pull:
             heads.append(self.pull["mergeCommit"]["oid"])
+            heads.append(self.product.git(self.product.dir, "rev-parse", "main"))
         if path in [f"repos/o/r/commits/{sha}/check-runs?per_page=100&page=1" for sha in heads]:
+            sha = path.split("/commits/", 1)[1].split("/", 1)[0]
             runs = ([{"name": "check", "status": "completed", "conclusion": self.conclusion}]
-                    if self.conclusion else [])
+                    if self.conclusion and sha not in self.checkless_shas else [])
+            if sha == self.advance_on_check_sha:
+                self.advance_on_check_sha = None
+                self.product.git(self.product.dir, "-c", "commit.gpgsign=false", "commit", "-q",
+                                 "--allow-empty", "-m", "main moved during checks")
+                self.product.git(self.product.dir, "push", "-q", "origin", "main")
             return "ok", {"total_count": len(runs), "check_runs": runs}
         if path == "repos/o/r/git/ref/tags/v1.3.0":
             return "ok", {"object": {"sha": self.product.git(self.product.dir, "rev-parse", "v1.3.0")}}
@@ -222,6 +231,68 @@ class CutHostTest(unittest.TestCase):
         self.assertLess(verified, pushed)
         self.assertLess(pushed, listed)
         self.assertLess(listed, reread)
+
+    def test_explicit_checked_main_after_release_merge(self):
+        merge = self.open_and_merge()
+        self.product.write("tests/post-merge-fix.txt", "corrected test\n")
+        self.product.git(self.dir, "add", "tests/post-merge-fix.txt")
+        self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-qm", "fix after release merge")
+        target = self.product.git(self.dir, "rev-parse", "HEAD")
+        self.product.git(self.dir, "push", "-q", "origin", "main")
+        code, planned = self.invoke("--tag", "--commit", target)
+        self.assertEqual(code, 0, planned)
+        self.assertEqual(planned["data"]["commit"], target)
+        self.assertNotEqual(target, merge)
+        self.assertFalse(planned["data"]["sameTree"])
+        self.assert_no_tag()
+        code, tagged = self.invoke("--tag", "--commit", target, "--apply")
+        self.assertEqual(code, 0, tagged)
+        self.assertEqual(self.product.git(self.fixture.origin, "rev-parse", "v1.3.0^{}"), target)
+        self.assertIn(("read", f"repos/o/r/commits/{target}/check-runs?per_page=100&page=1"), self.host.events)
+
+    def test_explicit_target_refuses_stale_main_and_changed_release_entry(self):
+        merge = self.open_and_merge()
+        code, stale = self.invoke("--tag", "--commit", merge)
+        self.assertEqual(code, 1, stale)
+        self.assertEqual(stale["error"]["code"], "PRECONDITION_FAILED")
+        self.assert_no_tag()
+        self.product.write("CHANGELOG.md", self.product.read("CHANGELOG.md").replace("- Next.", "- Changed after merge."))
+        self.product.git(self.dir, "add", "CHANGELOG.md")
+        self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-qm", "change release entry")
+        target = self.product.git(self.dir, "rev-parse", "HEAD")
+        self.product.git(self.dir, "push", "-q", "origin", "main")
+        code, changed = self.invoke("--tag", "--commit", target)
+        self.assertEqual(code, 1, changed)
+        self.assertEqual(changed["error"]["code"], "PRECONDITION_FAILED")
+        self.assert_no_tag()
+
+    def test_explicit_target_requires_its_own_checks_and_refuses_a_moved_main(self):
+        self.open_and_merge()
+        target = self.product.git(self.dir, "rev-parse", "HEAD")
+        self.host.checkless_shas.add(target)
+        code, unchecked = self.invoke("--tag", "--commit", target)
+        self.assertEqual(code, 2, unchecked)
+        self.assertFalse(unchecked["data"]["ready"])
+        self.assert_no_tag()
+        self.host.checkless_shas.clear()
+        code, planned = self.invoke("--tag", "--commit", target)
+        self.assertEqual(code, 0, planned)
+        self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "later main again")
+        self.product.git(self.dir, "push", "-q", "origin", "main")
+        code, moved = self.invoke("--tag", "--commit", target, "--apply")
+        self.assertEqual(code, 1, moved)
+        self.assertEqual(moved["error"]["code"], "PRECONDITION_FAILED")
+        self.assert_no_tag()
+
+    def test_explicit_target_refuses_main_moving_while_checks_run(self):
+        self.open_and_merge()
+        target = self.product.git(self.dir, "rev-parse", "HEAD")
+        self.host.advance_on_check_sha = target
+        code, moved = self.invoke("--tag", "--commit", target, "--apply")
+        self.assertEqual(code, 1, moved)
+        self.assertEqual(moved["error"]["code"], "PRECONDITION_FAILED")
+        self.assertIn("while its checks were read", moved["error"]["message"])
+        self.assert_no_tag()
 
     def test_red_or_missing_checks_never_create_a_tag(self):
         self.open_and_merge()

@@ -324,6 +324,9 @@ def build(context: Context) -> SocleProgram:
                         operands=[DIR_OPERAND, cli.operand("VERSION", "The version this release carries, X.Y.Z.")],
                         options=[SOCLE_OPTIONS[0], MECHANISM_OPTION,
                                  cli.flag("--tag", "The second stop: read the merged pull request and sign the tag."),
+                                 cli.option("--commit", "Tag this exact current main commit after the release merge,"
+                                            " when a checked correction followed it; never infer the target from"
+                                            " main. Requires --tag.", cli.argument("SHA"), requires=("--tag",)),
                                  cli.option("--message", "File holding the tag's annotation; the CHANGELOG entry of the"
                                             " version by default.", cli.argument("FILE"), requires=("--tag",)),
                                  cli.option("--left", "A file the previous bump moved the version in that now"

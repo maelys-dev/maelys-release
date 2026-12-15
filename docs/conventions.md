@@ -584,6 +584,16 @@ pushes. The annotation is the changelog entry unless `--message FILE`
 gives another. Both stops plan without `--apply`, and neither is
 required: the ceremony by hand remains what it was.
 
+When a correction lands on `main` after that merge but before the tag,
+`cut DIR X.Y.Z --tag --commit SHA` can instead name its complete SHA
+explicitly. `SHA` must be the current `origin/main`, descend from the release
+merge and carry the same `VERSION` and unchanged entry for this release. The
+command reads the checks of **that SHA**, then fetches `main` again before
+signing; a moved branch or absent or red checks refuse the tag. A plan never
+silently switches from the release merge to the newer branch head. The
+operator reviews the intervening changes and runs the product's local release
+matrix on the exact SHA before `--apply`.
+
 Before it pushes, the second stop verifies the tag it signed **against
 the allowed signers the gate read** — the file of the socle, which the
 release workflow reads too — and not against whichever file this
