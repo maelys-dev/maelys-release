@@ -29,6 +29,10 @@ workflows, so `preflight` and `rehearse` do not apply here.
    whose checks passed and pushes the signed tag. The command takes the
    repository as an operand and never `cd`s: a tag has been created in the
    wrong repository that way.
+   If a correction was merged afterward, use `--tag --commit SHA` with the
+   full, current `main` SHA after its own CI and exact local release matrix.
+   The command refuses changed release metadata, missing checks or a moved
+   `main`; review the plan before adding `--apply`.
 5. Pushing the tag starts `formula.yml`, which renders
    `packaging/homebrew/maelys-release.rb.in` from that tag's own source
    archive and pushes it to the tap. It publishes no artifact: the formula
