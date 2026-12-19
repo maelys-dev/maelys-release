@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **`tap.yml` installs the published formula as a new user does.** Since
+  Homebrew 6.0.0 a formula of an untrusted tap does not load, and `brew
+  install maelys-dev/tap/NAME` trusts `NAME` alone: a dependency in the same
+  tap, `=> :build` included, stops it. The bottle jobs trust the taps they
+  work with, so maelys-datalog 0.8.0 went out with green bottles and a
+  documented command that failed. The new job `user-install` runs the
+  command on each bottle runner, with neither the tap nor any trust. It reads
+  in the published formula whether the install must succeed, or be refused
+  over trust and succeed after `brew trust`, ends with `brew test`, and fails
+  when Homebrew does anything else. It runs on the real tap, after the
+  publication: it reports and holds nothing back. A private repository and a
+  run that pushed nothing skip it.
+- **`check` notes a README whose install command Homebrew refuses.** When a
+  formula depends on another one of the tap and the README installs it
+  without `brew trust maelys-dev/tap`, a note names the formula, its
+  dependencies and the line to add. It is read from the `depends_on` of the
+  templates. The new selector `untrusted-install` asks the same question for
+  an Impact line.
+- **Impact.** [asks: untrusted-install] [writes: nothing] Your formula
+  depends on another one of the tap, and `brew install` alone fails for a new
+  user since Homebrew 6.0.0: write `brew trust maelys-dev/tap` before it in
+  the README, and wherever else you document the installation. Every product
+  with a formula and a public repository gains a job at the end of its
+  release, which reports and blocks nothing.
+
 ## 0.69.0 — 2026-12-14
 
 - Install Bash, Zsh and Fish completion with `completion install SHELL --apply`.

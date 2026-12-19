@@ -12,6 +12,13 @@ SOCLE_REPOSITORY = "maelys-dev/maelys-release"
 
 DEFAULT_TAP = "maelys-dev/homebrew-tap"
 
+# The tap as Homebrew names it, and the names its formulas take there: a
+# command after its binary, a library behind `lib` (docs/conventions.md,
+# Homebrew). A formula may name a sibling with or without the tap, and
+# offline that naming is what tells `libmaelys-sys` from `mbedtls`.
+TAP_NAME = DEFAULT_TAP.replace("/homebrew-", "/", 1)
+TAP_FORMULA = re.compile(r"(?:lib)?maelys(?:-[a-z0-9-]+)?")
+
 DOCUMENTS_REPOSITORY = "maelys-dev/maelys-docs"
 
 # The files a reader reads, where the documentation repository's name is a

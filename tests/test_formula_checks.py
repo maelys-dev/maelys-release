@@ -112,6 +112,67 @@ class FormulaChecksTest(unittest.TestCase):
         self.assertEqual(host.styled, [])
 
 
+class UntrustedInstallTest(unittest.TestCase):
+    """`check` reads a README's install command against what the formula depends on."""
+
+    def setUp(self) -> None:
+        self.product = Product()
+        self.addCleanup(self.product.close)
+        for template in (self.product.dir / "packaging" / "homebrew").glob("*.rb.in"):
+            template.unlink()
+
+    def read(self, readme: str, *depends_on: str, formula: str = "maelys-fixture"):
+        self.product.write(f"packaging/homebrew/{formula}.rb.in", "class MaelysFixture < Formula\n" + "".join(
+            f"  depends_on {line}\n" for line in depends_on) + "end\n")
+        self.product.write("README.md", readme)
+        decl = PACKAGE.reading.read_declarations(MODULE.CONTEXT, self.product.dir, "maelys-fixture", "maelys-release")
+        notes = [check for check in decl.checks if "brew trust" in check["message"]]
+        asks = PACKAGE.impacts.asks_this(decl, ["untrusted-install"], {})
+        self.assertIs(asks, bool(notes), "the Impact line and the note answer one question")
+        return notes
+
+    INSTALL = "```sh\nbrew install maelys-dev/tap/maelys-fixture\n```\n"
+
+    def test_an_install_without_the_trust_is_noted_with_its_reason(self) -> None:
+        for line in ('"libmaelys-sys"', '"maelys-dev/tap/libmaelys-sys" => :build', "'maelys' => :test",
+                     '"maelys-dev/tap/other-name"'):
+            with self.subTest(line):
+                notes = self.read(self.INSTALL, '"mbedtls"', line)
+                self.assertEqual([(note["status"], note["scope"]) for note in notes], [("note", "conventions")])
+                self.assertIn("Write 'brew trust maelys-dev/tap' before it", notes[0]["message"])
+                self.assertNotIn("mbedtls", notes[0]["message"])
+
+    def test_the_command_is_read_however_it_is_written(self) -> None:
+        for readme in ("- **Homebrew**: `brew install maelys-dev/tap/maelys-fixture`, with bottles\n",
+                       "brew tap maelys-dev/tap\nbrew install maelys-fixture\n",
+                       "brew install --force-bottle jq maelys-dev/tap/maelys-fixture\n"):
+            with self.subTest(readme):
+                self.assertEqual(len(self.read(readme, '"libmaelys-sys"')), 1)
+
+    def test_nothing_is_said_where_the_command_works_or_is_not_given(self) -> None:
+        for name, readme, line in (
+                ("trusted", "brew trust maelys-dev/tap\n" + self.INSTALL, '"libmaelys-sys"'),
+                ("trusted as a tap", "brew trust --tap maelys-dev/tap\n" + self.INSTALL, '"libmaelys-sys"'),
+                ("no sibling", self.INSTALL, '"mbedtls"'),
+                ("another tap's", self.INSTALL, '"other/tap/libmaelys-sys"'),
+                ("optional", self.INSTALL, '"libmaelys-sys" => :optional'),
+                ("Linux alone", self.INSTALL, '"mbedtls"\n  on_linux do\n    depends_on "libmaelys-sys"\n  end'),
+                ("no Homebrew", "# Fixture\n", '"libmaelys-sys"'),
+                ("another formula", "brew install maelys-dev/tap/maelys-fixture-tools\n", '"libmaelys-sys"')):
+            with self.subTest(name):
+                self.assertEqual(self.read(readme, line), [])
+
+    def test_another_tap_trusted_is_not_this_one(self) -> None:
+        self.assertEqual(len(self.read("brew trust maelys-dev/tap-next\n" + self.INSTALL, '"libmaelys-sys"')), 1)
+
+    def test_a_sibling_of_the_same_repository_counts_whatever_its_name(self) -> None:
+        self.product.write("packaging/homebrew/fixture-data.rb.in", "class FixtureData < Formula\nend\n")
+        self.assertEqual(len(self.read(self.INSTALL, '"fixture-data"')), 1)
+
+    def test_the_naming_the_rule_reads_is_the_one_the_tap_is_given(self) -> None:
+        self.assertEqual(PACKAGE.constants.TAP_NAME, "maelys-dev/tap")
+
+
 class TheSocleHoldsItsOwnFormulaToItTest(unittest.TestCase):
     """And the socle's own formula is read by the same rule.
 

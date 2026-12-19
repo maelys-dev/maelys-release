@@ -432,5 +432,149 @@ class OneFormulaOfItsNameTest(unittest.TestCase):
         self.assertLess(bottle.index("Pour the published bottle"), bottle.index("Put the shared tap's formula"))
 
 
+# Homebrew as far as a new user's install needs it: a tap is added on its
+# first install, naming a formula trusts it alone, and one whose dependency
+# in the tap is not trusted is refused in Homebrew's words.
+USER_BREW = r"""#!/usr/bin/env bash
+set -eu
+state="$FAKE_STATE"; tap=maelys-dev/tap
+case "$1" in
+  --version) echo "Homebrew 7.0.19" ;;
+  tap) if [ -e "$state/tapped" ]; then echo "$tap"; fi ;;
+  trust)
+    if [ $# = 1 ]; then echo "No trusted taps."; if [ -e "$state/trusted" ]; then echo "  $tap"; fi; exit 0; fi
+    touch "$state/trusted" ;;
+  install)
+    if [ "$2" = --only-dependencies ]; then [ "$3" = --include-test ]; touch "$state/test-dependencies"; exit 0; fi
+    touch "$state/tapped"
+    if [ -n "${FAKE_BREAKS:-}" ]; then echo "Error: $FAKE_BREAKS" >&2; exit 1; fi
+    if [ -n "${FAKE_REFUSES:-}" ] && [ ! -e "$state/trusted" ]; then
+      if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error::Refusing to load formula"; fi
+      echo "Error: Refusing to load formula $tap/$FAKE_REFUSES from untrusted tap $tap." >&2; exit 1
+    fi
+    touch "$state/installed" ;;
+  test) [ -e "$state/installed" ] && [ -e "$state/test-dependencies" ] && [ -z "${FAKE_TEST_FAILS:-}" ] ;;
+  *) echo "fake brew: $*" >&2; exit 2 ;;
+esac
+"""
+
+
+class UserInstallTest(unittest.TestCase):
+    """The last job of tap.yml: what a new user meets, against what the formula announces."""
+
+    STEP = "Install the published formula as a new user does"
+
+    def setUp(self) -> None:
+        self.tap = Tap()
+        self.addCleanup(self.tap.close)
+        self.tap.rewrite_urls()
+        for name, body in (("brew", USER_BREW), ("sw_vers", "#!/bin/sh\necho 26.0\n")):
+            (self.tap.work / "bin" / name).write_text(body, encoding="utf-8")
+            (self.tap.work / "bin" / name).chmod(0o755)
+        self.summary = self.tap.work / "summary.md"
+
+    def install(self, *depends_on: str, **env: str) -> subprocess.CompletedProcess:
+        """Run the step on a tap that serves the formula with these dependencies, and libmaelys-sys."""
+        clone = self.tap.clone("publisher")
+        self.tap.commit_formula(clone, "libmaelys-sys", OTHER)
+        (clone / "Aliases").mkdir()
+        (clone / "Aliases" / "maelys-old-name").write_text("../Formula/libmaelys-sys.rb")
+        self.tap.git(clone, "add", "Aliases")
+        self.tap.commit_formula(clone, "maelys-fixture", "class MaelysFixture < Formula\n" + "".join(
+            f"  depends_on {line}\n" for line in depends_on) + "end\n", push=True)
+        (self.tap.work / "state").mkdir()
+        for mark in env.pop("already", "").split():
+            (self.tap.work / "state" / mark).touch()
+        return subprocess.run([BASH, "-c", step_script(self.STEP)], cwd=self.tap.work, text=True, check=False,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              env={**self.tap.env, "PRODUCT": "maelys-fixture", "TAP_REPOSITORY": REPOSITORY,
+                                   "FAKE_STATE": str(self.tap.work / "state"), "RUNNER_TEMP": str(self.tap.work),
+                                   "GITHUB_STEP_SUMMARY": str(self.summary), **env})
+
+    def trusted(self) -> bool:
+        return (self.tap.work / "state" / "trusted").exists()
+
+    def test_without_a_dependency_in_the_tap_the_command_alone_installs(self) -> None:
+        ran = self.install('"mbedtls"', '"python@3.14" => :build', '"other/tap/libmaelys-sys"')
+        self.assertEqual(ran.returncode, 0, ran.stdout)
+        self.assertFalse(self.trusted(), "nothing asked for the trust, and the job gave it")
+        self.assertIn("no dependency in `maelys-dev/tap`", self.summary.read_text())
+        self.assertIn("holds nothing back", self.summary.read_text())
+
+    def test_a_dependency_homebrew_does_not_load_here_announces_no_refusal(self) -> None:
+        """Measured on Homebrew 7.0.19: neither stops the install of a new user on macOS."""
+        ran = self.install('"libmaelys-sys" => :optional',
+                           '"mbedtls"\n  on_linux do\n    depends_on "libmaelys-sys"\n  end')
+        self.assertEqual(ran.returncode, 0, ran.stdout)
+        self.assertFalse(self.trusted())
+
+    def test_a_machine_that_asks_for_no_trust_gives_no_verdict(self) -> None:
+        ran = self.install('"libmaelys-sys"', HOMEBREW_NO_REQUIRE_TAP_TRUST="1")
+        self.assertEqual(ran.returncode, 0, ran.stdout)
+        self.assertIn("::warning::", ran.stdout)
+
+    def test_without_a_dependency_in_the_tap_a_refusal_contradicts(self) -> None:
+        ran = self.install('"mbedtls"', FAKE_REFUSES="maelys-fixture")
+        self.assertEqual(ran.returncode, 1, ran.stdout)
+        self.assertIn("no dependency in maelys-dev/tap explains it", ran.stdout)
+
+    def test_a_dependency_in_the_tap_is_refused_then_installs_once_trusted(self) -> None:
+        """However the formula names it, and whatever it is for."""
+        for index, line in enumerate(('"libmaelys-sys"', '"maelys-dev/tap/libmaelys-sys" => :build',
+                                      "'libmaelys-sys' => [:build, :test]", '"maelys-old-name"')):
+            with self.subTest(line):
+                if index:
+                    self.setUp()
+                ran = self.install('"mbedtls"', line, FAKE_REFUSES="libmaelys-sys", GITHUB_ACTIONS="true")
+                self.assertEqual(ran.returncode, 0, ran.stdout)
+                self.assertNotIn("::error::", ran.stdout, "the refusal expected is no error of the run")
+                self.assertTrue(self.trusted())
+                self.assertIn("A README must say `brew trust maelys-dev/tap`", self.summary.read_text())
+
+    def test_a_dependency_in_the_tap_that_is_not_refused_contradicts(self) -> None:
+        ran = self.install('"libmaelys-sys"')
+        self.assertEqual(ran.returncode, 1, ran.stdout)
+        self.assertIn("succeeded without trusting maelys-dev/tap", ran.stdout)
+
+    def test_a_failure_for_another_reason_is_not_the_refusal_expected(self) -> None:
+        ran = self.install('"libmaelys-sys"', FAKE_BREAKS="the bottle does not download")
+        self.assertEqual(ran.returncode, 1, ran.stdout)
+        self.assertIn("for another reason than the trust", ran.stdout)
+        self.assertFalse(self.trusted())
+
+    def test_the_formula_s_test_failing_fails_the_job(self) -> None:
+        ran = self.install(FAKE_TEST_FAILS="1")
+        self.assertEqual(ran.returncode, 1, ran.stdout)
+        self.assertIn("brew test maelys-dev/tap/maelys-fixture fails", ran.stdout)
+
+    def test_a_runner_that_knows_the_tap_gives_no_verdict(self) -> None:
+        for index, mark in enumerate(("tapped", "trusted")):
+            with self.subTest(mark):
+                if index:
+                    self.setUp()
+                ran = self.install('"libmaelys-sys"', already=mark)
+                self.assertEqual(ran.returncode, 0, ran.stdout)
+                self.assertIn("::warning::", ran.stdout)
+                self.assertFalse((self.tap.work / "state" / "installed").exists())
+
+    def test_the_job_follows_a_push_and_trusts_nothing_first(self) -> None:
+        text = WORKFLOW.read_text(encoding="utf-8")
+        publish = text[text.index("\n  publish:\n"):text.index("\n  user-install:\n")]
+        job = text[text.index("\n  user-install:\n"):]
+        self.assertIn("      pushed: ${{ env.HAS_TAP_TOKEN }}\n", publish)
+        condition = next(line for line in job.splitlines() if line.startswith("    if: "))
+        for part in ("needs.publish.result == 'success'", "needs.publish.outputs.pushed == 'true'",
+                     "!github.event.repository.private"):
+            self.assertIn(part, condition)
+        # The bottles' runners, or the one that published when there are none.
+        self.assertIn("        runner: ${{ fromJSON(inputs.bottles != '[]' && inputs.bottles"
+                      " || format('[{0}]', inputs.macos_runner)) }}\n", job)
+        self.assertNotIn("secrets.", job)
+        self.assertNotIn("permissions:", job, "it reads, with the workflow's own contents: read")
+        # What the bottle jobs need and a new user has not done stays theirs.
+        self.assertEqual(text[:text.index("\n  user-install:\n")].count("brew trust maelys-dev/staging"), 2)
+        self.assertIn('brew trust "$shared_tap"', text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@ import pathlib
 import re
 
 from . import authorship, dependencies
-from .constants import AGENT_BRANCHES, CARRY_USES, CI_USES, CLI_DECLARATIONS, CLI_GENERATOR, CLI_REFERENCE, DECLARATION_FILE, DOCUMENTS_REPOSITORY, FORMER_DECLARATION_FILE, FUZZ_DIRECTORIES, FUZZ_TARGET, GENERATED_HEAD_LINES, LEGACY_CLI_REFERENCES, LEGS_JOB, LEGS_USES, PROGRAM, PROSE_SUFFIXES, PUBLISHED_DOWNLOAD, RUNNER_INPUTS, SOCLE_MANIFEST_PATTERNS, SOCLE_MECHANISM, SOCLE_REPOSITORY, SOCLE_RUNNER_KEYS, SOCLE_TARGETS, UNPUBLISHED
+from .constants import AGENT_BRANCHES, CARRY_USES, CI_USES, CLI_DECLARATIONS, CLI_GENERATOR, CLI_REFERENCE, DECLARATION_FILE, DOCUMENTS_REPOSITORY, FORMER_DECLARATION_FILE, FUZZ_DIRECTORIES, FUZZ_TARGET, GENERATED_HEAD_LINES, LEGACY_CLI_REFERENCES, LEGS_JOB, LEGS_USES, PROGRAM, PROSE_SUFFIXES, PUBLISHED_DOWNLOAD, RUNNER_INPUTS, SOCLE_MANIFEST_PATTERNS, SOCLE_MECHANISM, SOCLE_REPOSITORY, SOCLE_RUNNER_KEYS, SOCLE_TARGETS, TAP_NAME, UNPUBLISHED
 from .context import Context
 from .cut import entry_heading
 from .declarations import Declarations, PIN_ATTRIBUTES, parse_cli_declarations, parse_packages, parse_pin, parse_release, version_tuple
@@ -18,7 +18,7 @@ from .github import github_repository
 from .host import git
 from .product_workflows import pinned_socle, read_workflows
 from .project import declared_value, declared_word, engaged_documents, is_utf8, unread_names
-from .texts import documentation_name_lines, is_generated, readme_links, unfenced, verified_by
+from .texts import documentation_name_lines, is_generated, readme_links, tap_dependencies, unfenced, verified_by
 from .workflows import job_names, names_alone, sanitizers_twice, uses_commit, yaml_scalar
 
 
@@ -134,6 +134,7 @@ def read_declarations(context: Context, project: pathlib.Path, product: str, mec
     read_packager(decl)
     read_changelog(decl)
     read_formulas(decl)
+    read_install_instructions(decl)
     read_verifier(decl)
     read_renderer(decl)
     read_pins(decl)
@@ -243,6 +244,34 @@ def read_formulas(decl: Declarations) -> None:
         decl.add("ok", "Homebrew formula templates: " + " ".join(decl.formulas))
     else:
         decl.add("note", "no packaging/homebrew/*.rb.in: no tap job")
+
+
+def read_install_instructions(decl: Declarations) -> None:
+    """Note a README whose `brew install` fails for a new user, for want of `brew trust`.
+
+    Since Homebrew 6.0.0 a formula of an untrusted tap does not load, and
+    `brew install TAP/NAME` trusts NAME alone: a dependency in the same tap
+    stops it, a `=> :build` one included. The bottle jobs trust the tap
+    themselves, so nothing of a release could see it, and maelys-datalog
+    0.8.0 documented a command that worked for nobody new.
+
+    Only a README that tells its reader to install a formula concerned is
+    noted: one that says nothing of Homebrew documents no command that fails.
+    """
+    readme = decl.project / "README.md"
+    text = readme.read_text(encoding="utf-8", errors="replace") if readme.is_file() else ""
+    if re.search(rf"\bbrew\s+trust\b[^\n`]*\s{re.escape(TAP_NAME)}(?![\w-])", text):
+        return
+    for formula in decl.formulas:
+        template = decl.project / "packaging" / "homebrew" / f"{formula}.rb.in"
+        siblings = tap_dependencies(template.read_text(encoding="utf-8", errors="replace"), decl.formulas)
+        if siblings and re.search(rf"\bbrew\s+install\b[^\n`]*\s(?:{re.escape(TAP_NAME)}/)?{re.escape(formula)}(?![\w@-])",
+                                  text):
+            decl.untrusted_installs.append(formula)
+            decl.add("note", f"README.md installs {formula} with Homebrew and never says 'brew trust {TAP_NAME}':"
+                     f" {formula} depends on {', '.join(siblings)} of the same tap, and naming a formula trusts"
+                     f" that formula alone, so the command fails for a new user. Write 'brew trust {TAP_NAME}'"
+                     " before it", "conventions")
 
 
 def read_verifier(decl: Declarations) -> None:

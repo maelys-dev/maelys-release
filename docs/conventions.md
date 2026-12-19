@@ -1739,6 +1739,46 @@ does not say where either came from.
   and the formula follows in a later patch release. The order is the
   dependency graph of `dependencies/*.pin` (maelys-json, then maelys-system and
   maelys-cli, then maelys-http, then maelys-egress and maelys-oci).
+- **A formula that depends on the tap is installed after the tap is
+  trusted, and the README says so.** Since Homebrew 6.0.0 (11 June 2026) a
+  formula of a tap that is not Homebrew's own does not load until the user
+  trusts it ([Tap Trust](https://docs.brew.sh/Tap-Trust)). `brew install
+  maelys-dev/tap/NAME` trusts `NAME` and nothing else, so it works alone for
+  a formula with no dependency in the tap, and is refused for one that has
+  any, `=> :build` and `=> :test` included, whether a bottle is poured or not
+  (an optional one, or one under `on_linux`, is not loaded and does not count):
+
+  ```
+  Error: Refusing to load formula maelys-dev/tap/libmaelys-datalog from untrusted tap maelys-dev/tap.
+  ```
+
+  Such a product documents two lines, in this order; the first works before
+  the tap is there:
+
+  ```sh
+  brew trust maelys-dev/tap
+  brew install maelys-dev/tap/NAME
+  ```
+
+  The trust goes to the name that is typed, and an alias of the tap is
+  refused too, so a README installs a formula by its own name.
+  `check` notes a README that installs such a formula and never says `brew
+  trust maelys-dev/tap`. It reads the `depends_on` of the templates, and
+  being offline knows a formula of the tap by its naming, above; a README
+  that installs nothing with Homebrew has nothing to add.
+- **A published formula is installed once as a new user does.** The bottle
+  jobs trust the taps they work with, so they cannot see what a new user
+  meets: maelys-datalog 0.8.0 went out with green bottles and a documented
+  command that failed. `user-install`, the last job of `tap.yml`, runs the
+  command on each bottle runner, without the tap and without trust. It
+  reads what to expect in the published formula — installed as it is, or
+  refused over trust and installed after `brew trust` — ends with `brew
+  test`, and fails when Homebrew does anything else, in either direction. It
+  runs on the real tap and so after the publication: it reports, and holds
+  nothing back. The staging tap does not stand for it: alone it answers `No
+  available formula`, and it gives the real refusal only with the real tap
+  added by hand. It does not run on a private repository, whose bottles need
+  credentials and whose macOS minutes are billed, nor when nothing was pushed.
 
 ## Continuous integration
 
@@ -1791,6 +1831,7 @@ does not say where either came from.
   | `bottle` | 1.6 min | 30 min |
   | `verify`, `render`, `record`, `said` | under 1 min | 10 min |
   | every `publish` | 1.9 min | 15 min |
+  | `user-install` | 0.7 min | 15 min |
   | the socle's own (`check.yml`, `formula.yml`, the carry) | — | 20 min |
 
   The bounds are fixed, not declared by a product: a build that legitimately
@@ -2335,6 +2376,7 @@ evaluate**: `[asks: nothing]`, or one or more selectors right after
 | `check-legs` | declares `[check]` legs |
 | `pins`, `apart` | pins dependencies; declares them apart |
 | `runners`, `formulas` | declares runners; carries Homebrew formulas |
+| `untrusted-install` | installs in its README a formula that depends on the tap, without `brew trust` |
 | `shared-ci` | calls `check-product.yml` |
 | `cli-reference` | carries `docs/cli.reference` or `docs/cli.md` |
 | `signed-on-default-branch` | declares that commit verification |

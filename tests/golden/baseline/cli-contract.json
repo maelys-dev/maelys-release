@@ -318,6 +318,162 @@
           },
           "external": false,
           "hidden": false,
+          "id": "completion.install",
+          "input": {
+            "constraints": [
+              {
+                "kind": "requires",
+                "options": [
+                  "--expect",
+                  "--apply"
+                ]
+              }
+            ],
+            "operands": [
+              {
+                "choices": [
+                  "bash",
+                  "zsh",
+                  "fish"
+                ],
+                "name": "SHELL",
+                "required": true,
+                "summary": "Shell whose completion is installed.",
+                "type": "choice",
+                "variadic": false
+              }
+            ],
+            "options": [
+              {
+                "conflictsWith": [],
+                "long": "--apply",
+                "repeatable": false,
+                "required": false,
+                "requires": [],
+                "summary": "Apply the reviewed plan; without it the command only plans."
+              },
+              {
+                "argument": {
+                  "algorithms": [
+                    "sha256"
+                  ],
+                  "name": "FINGERPRINT",
+                  "type": "digest"
+                },
+                "conflictsWith": [],
+                "long": "--expect",
+                "repeatable": false,
+                "required": false,
+                "requires": [
+                  "--apply"
+                ],
+                "summary": "Apply only the plan this fingerprint names; a plan that has changed since is refused before anything is written."
+              }
+            ],
+            "passthrough": false,
+            "synopsis": "completion install SHELL [--apply] [--expect FINGERPRINT]"
+          },
+          "outputMode": "json-envelope",
+          "outputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "activate": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "catalog": {
+                "additionalProperties": false,
+                "properties": {
+                  "version": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object"
+              },
+              "files": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "create",
+                        "update",
+                        "unchanged"
+                      ]
+                    },
+                    "kind": {
+                      "enum": [
+                        "script",
+                        "managed-block"
+                      ]
+                    },
+                    "path": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "kind",
+                    "action"
+                  ],
+                  "type": "object"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "fingerprint": {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "plan",
+                  "apply"
+                ]
+              },
+              "shell": {
+                "enum": [
+                  "bash",
+                  "zsh",
+                  "fish"
+                ]
+              }
+            },
+            "required": [
+              "mode",
+              "shell",
+              "files",
+              "catalog",
+              "activate",
+              "fingerprint"
+            ],
+            "type": "object"
+          },
+          "pattern": [
+            "completion",
+            "install"
+          ],
+          "purpose": "Plan or install catalog completion for the selected shell.",
+          "usage": "completion install SHELL [--apply] [--expect FINGERPRINT]"
+        },
+        {
+          "available": true,
+          "effect": {
+            "apply": "apply",
+            "plan": "preview"
+          },
+          "exitCodes": {
+            "0": "command completed",
+            "1": "execution failed",
+            "2": "valid report with violations"
+          },
+          "external": false,
+          "hidden": false,
           "id": "migrate",
           "input": {
             "constraints": [],

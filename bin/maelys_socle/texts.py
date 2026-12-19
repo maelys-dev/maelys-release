@@ -7,7 +7,7 @@ import urllib.parse
 
 from .constants import (
     BEGIN, END, GENERATED_HEAD_LINES, GENERATED_MARK, GENERATED_REFUSAL, PIN_SPELLINGS,
-    README_LINK, VERIFIED_MARK,
+    README_LINK, TAP_FORMULA, TAP_NAME, VERIFIED_MARK,
 )
 
 
@@ -30,6 +30,28 @@ def readme_links(readme: str, repository: str) -> set[str]:
         target = target.rstrip("/")
         if target == "docs" or target.startswith("docs/"):
             found.add(target)
+    return found
+
+
+DEPENDS_ON = re.compile(r"""^\s*depends_on\s+["']([^"']+)["'](?!.*=>.*:optional)""", re.MULTILINE)
+
+
+ON_LINUX = re.compile(r"^([ \t]*)on_linux do\n.*?^\1end\b", re.MULTILINE | re.DOTALL)
+
+
+def tap_dependencies(template: str, own: list[str]) -> list[str]:
+    """The formulas of the fleet's tap a formula depends on, as it names them less the tap.
+
+    `=> :build`, `=> :test` and `=> :recommended` count: Homebrew loads each
+    of them before it knows which it needs, and refuses there. It loads
+    neither an optional one nor, on macOS, what stands under `on_linux`.
+    OWN are the formulas of the same repository, whatever their name.
+    """
+    found = []
+    for name in DEPENDS_ON.findall(ON_LINUX.sub("", template)):
+        short = name.removeprefix(f"{TAP_NAME}/")
+        if "/" not in short and (short != name or short in own or TAP_FORMULA.fullmatch(short)):
+            found.append(short)
     return found
 
 
