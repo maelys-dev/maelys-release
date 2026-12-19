@@ -11,6 +11,11 @@ name: homebrew tap (reusable)
 # per tap within the calling repository (concurrency group), and its push
 # fetches, rebases and retries when another product's formula landed first,
 # since GitHub scopes a concurrency group to one repository.
+#
+# Once the formula is in the tap, user-install runs the documented command on
+# runners that have neither the tap nor any trust, and compares what Homebrew
+# does with what the formula's own dependencies announce. It comes after the
+# publication, so it reports and holds nothing back.
 on:
   workflow_call:
     inputs:
@@ -268,6 +273,10 @@ jobs:
     if: always() && needs.render.result == 'success' && (needs.bottle.result == 'success' || needs.bottle.result == 'skipped')
     runs-on: ${{ fromJSON(inputs.macos_runner) }}
     timeout-minutes: 15
+    # Whether the tap was reached: without credentials nothing was pushed, and
+    # there is no published formula for user-install to install.
+    outputs:
+      pushed: ${{ env.HAS_TAP_TOKEN }}
     # One publication at a time per tap in this repository: the formula jobs
     # of one release, or a replay during a release, wait for each other
     # instead of racing on the push. GitHub scopes the group to the
@@ -415,3 +424,95 @@ jobs:
         with:
           name: homebrew-formula-${{ inputs.product }}-published
           path: formula/
+
+  # The bottle job trusts both taps before it installs anything, which its
+  # work requires, and which no user has done. Since Homebrew 6.0.0 a formula
+  # of a tap that is not trusted does not load, and naming a formula in
+  # `brew install` trusts that formula alone: a dependency in the same tap is
+  # refused, `=> :build` or not, bottle or not. maelys-datalog 0.8.0 went out
+  # with green bottles and a documented command that failed for every new
+  # user.
+  #
+  # After the publication and on the real tap, because the staging tap does
+  # not stand for it. Alone, it answers "No available formula" where the real
+  # one refuses; it gives the real refusal only once the job has added the
+  # real tap beside it, and a runner that was given the tap is not the runner
+  # of someone who has just read a README. What this job can find is also
+  # seldom the formula's fault -- a README, or a Homebrew that changed its
+  # rule -- and a formula held back would not repair either.
+  #
+  # Not on a private repository: its bottles do not download without
+  # credentials, and its macOS minutes are billed.
+  user-install:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.pushed == 'true' && !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.bottles != '[]' && inputs.bottles || format('[{0}]', inputs.macos_runner)) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      # The Homebrew of the image, the one the bottle was poured with; the
+      # summary names it.
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - name: Install the published formula as a new user does
+        shell: bash
+        env:
+          PRODUCT: ${{ inputs.product }}
+          TAP_REPOSITORY: ${{ inputs.tap_repository }}
+        run: |
+          set -euo pipefail
+          tap="${TAP_REPOSITORY%/homebrew-*}/${TAP_REPOSITORY#*/homebrew-}"
+          formula="$tap/$PRODUCT"
+          say() { printf '%s\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          contradicted() { say "**Contradicted.** $1"; echo "::error::$1"; exit 1; }
+          say "### \`brew install $formula\` for a new user"
+          say ""
+          say "macOS $(sw_vers -productVersion), $(brew --version | sed -n 1p). The formula is already in $TAP_REPOSITORY: this job reports and holds nothing back."
+          say ""
+          # A machine that is not made for one job may have the tap, or trust
+          # it: what it shows is not a new user's, and it is not this job's to
+          # undo.
+          known="$(brew tap; brew trust)"
+          if [ -n "${HOMEBREW_NO_REQUIRE_TAP_TRUST:-}" ] || grep -Fq "$tap" <<<"$known"; then
+            say "**Not exercised**: this runner already has or trusts \`$tap\`."
+            echo "::warning::$formula: not installed as a new user here, this runner already has or trusts $tap"
+            exit 0
+          fi
+          # What to expect is read in the published formula and in the tap it
+          # went to, with git alone: Homebrew has seen neither yet. Every
+          # depends_on counts, since Homebrew loads them all to sort them. A
+          # name without its tap is the tap's when the tap serves it.
+          git clone -q --depth 1 "https://github.com/${TAP_REPOSITORY}.git" "$RUNNER_TEMP/tap-as-published"
+          siblings=""
+          while read -r name; do
+            name="${name#"$tap"/}"
+            case "$name" in */*) continue ;; esac
+            if [ -e "$RUNNER_TEMP/tap-as-published/Formula/$name.rb" ] \
+                || [ -e "$RUNNER_TEMP/tap-as-published/Aliases/$name" ]; then
+              siblings="$siblings $name"
+            fi
+          done < <(sed -nE "s/^[[:space:]]*depends_on[[:space:]]+[\"']([^\"']+)[\"'].*/\1/p" \
+            "$RUNNER_TEMP/tap-as-published/Formula/${PRODUCT}.rb")
+          status=0
+          # Without GITHUB_ACTIONS, where Homebrew turns its errors into
+          # annotations: the refusal expected below is not an error of the run.
+          env -u GITHUB_ACTIONS brew install "$formula" 2>&1 | tee "$RUNNER_TEMP/direct.log" || status=$?
+          if [ -z "$siblings" ]; then
+            say "Expected: no dependency in \`$tap\`, so the command installs as it is."
+            [ "$status" = 0 ] || contradicted "brew install $formula failed (exit $status), and no dependency in $tap explains it"
+            say "Observed: installed."
+          else
+            say "Expected: refused until \`$tap\` is trusted, for its dependencies there:$siblings."
+            [ "$status" != 0 ] || contradicted "brew install $formula succeeded without trusting $tap, whose$siblings it depends on: Homebrew no longer asks for the step the README is told to document"
+            grep -Eq "Refusing to load formula .* from untrusted tap $tap" "$RUNNER_TEMP/direct.log" \
+              || contradicted "brew install $formula failed (exit $status) for another reason than the trust in $tap"
+            say "Observed: refused, in those words. Then \`brew trust $tap\`, and again."
+            brew trust "$tap"
+            brew install "$formula" || contradicted "brew install $formula still fails once $tap is trusted"
+            say "Observed: installed. A README must say \`brew trust $tap\` before this command."
+          fi
+          brew test "$formula" || contradicted "brew test $formula fails on what a new user installed"
+          say "\`brew test $formula\` passes."

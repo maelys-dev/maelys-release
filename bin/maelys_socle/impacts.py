@@ -51,6 +51,9 @@ def impact_selectors(decl: "Declarations") -> dict:
             "apart": bool(decl.dependencies_apart),
             "runners": bool(decl.runners),
             "formulas": bool(decl.formulas),
+            # What `check` notes, and not "a formula depends on the tap": a
+            # README that installs nothing with Homebrew has no line to add.
+            "untrusted-install": bool(decl.untrusted_installs),
             "shared-ci": bool(decl.calls_socle_ci),
             "cli-reference": (decl.project / CLI_DECLARATIONS).is_file() or (decl.project / CLI_REFERENCE).is_file(),
             "signed-on-default-branch": decl.commit_verification == "signed-on-default-branch",

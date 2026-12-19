@@ -288,6 +288,12 @@ takes the bottle when the platform matches and compiles otherwise;
 `--build-from-source` always works for an open product. Closed products ship
 bottles only, from a private repository.
 
+Once the formula is in the tap, the last job installs it as a new user does,
+on runners without the tap and without trust. Homebrew refuses a formula
+that depends on another one of a tap the user has not trusted, so such a
+product documents `brew trust maelys-dev/tap` before `brew install`, and
+`check` notes a README that does not.
+
 Conventions for versions, tags, pins, packages, packaging, formula names,
 runners and secrets are normative in [docs/conventions.md](docs/conventions.md).
 

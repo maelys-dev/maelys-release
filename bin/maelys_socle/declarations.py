@@ -101,6 +101,9 @@ class Declarations:
         self.mechanism = mechanism
         self.version = ""
         self.formulas: list[str] = []
+        # The formulas README.md installs with a command Homebrew refuses a
+        # new user: they depend on the tap, and it never says to trust it.
+        self.untrusted_installs: list[str] = []
         self.render_command = ""
         self.dependencies: list[str] = []
         # name -> the pin as parse_pin reads it; dependencies keeps the order
