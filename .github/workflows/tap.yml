@@ -482,9 +482,11 @@ jobs:
             exit 0
           fi
           # What to expect is read in the published formula and in the tap it
-          # went to, with git alone: Homebrew has seen neither yet. Every
-          # depends_on counts, since Homebrew loads them all to sort them. A
-          # name without its tap is the tap's when the tap serves it.
+          # went to, with git alone: Homebrew has seen neither yet. Homebrew
+          # loads the build, test and recommended dependencies along with the
+          # others before it sorts them, so they count; it loads neither an
+          # optional one nor, on macOS, what stands under on_linux. A name
+          # without its tap is the tap's when the tap serves it.
           git clone -q --depth 1 "https://github.com/${TAP_REPOSITORY}.git" "$RUNNER_TEMP/tap-as-published"
           siblings=""
           while read -r name; do
@@ -494,7 +496,8 @@ jobs:
                 || [ -e "$RUNNER_TEMP/tap-as-published/Aliases/$name" ]; then
               siblings="$siblings $name"
             fi
-          done < <(sed -nE "s/^[[:space:]]*depends_on[[:space:]]+[\"']([^\"']+)[\"'].*/\1/p" \
+          done < <(sed -nE -e '/^[[:space:]]*on_linux do/,/^[[:space:]]*end/d' -e '/=>.*:optional/d' \
+            -e "s/^[[:space:]]*depends_on[[:space:]]+[\"']([^\"']+)[\"'].*/\1/p" \
             "$RUNNER_TEMP/tap-as-published/Formula/${PRODUCT}.rb")
           status=0
           # Without GITHUB_ACTIONS, where Homebrew turns its errors into
@@ -514,5 +517,8 @@ jobs:
             brew install "$formula" || contradicted "brew install $formula still fails once $tap is trusted"
             say "Observed: installed. A README must say \`brew trust $tap\` before this command."
           fi
+          # An install brings no test dependency, and brew test asks for them.
+          brew install --only-dependencies --include-test "$formula" \
+            || contradicted "the test dependencies of $formula do not install"
           brew test "$formula" || contradicted "brew test $formula fails on what a new user installed"
           say "\`brew test $formula\` passes."

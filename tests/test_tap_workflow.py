@@ -445,6 +445,7 @@ case "$1" in
     if [ $# = 1 ]; then echo "No trusted taps."; if [ -e "$state/trusted" ]; then echo "  $tap"; fi; exit 0; fi
     touch "$state/trusted" ;;
   install)
+    if [ "$2" = --only-dependencies ]; then [ "$3" = --include-test ]; touch "$state/test-dependencies"; exit 0; fi
     touch "$state/tapped"
     if [ -n "${FAKE_BREAKS:-}" ]; then echo "Error: $FAKE_BREAKS" >&2; exit 1; fi
     if [ -n "${FAKE_REFUSES:-}" ] && [ ! -e "$state/trusted" ]; then
@@ -452,7 +453,7 @@ case "$1" in
       echo "Error: Refusing to load formula $tap/$FAKE_REFUSES from untrusted tap $tap." >&2; exit 1
     fi
     touch "$state/installed" ;;
-  test) [ -e "$state/installed" ] && [ -z "${FAKE_TEST_FAILS:-}" ] ;;
+  test) [ -e "$state/installed" ] && [ -e "$state/test-dependencies" ] && [ -z "${FAKE_TEST_FAILS:-}" ] ;;
   *) echo "fake brew: $*" >&2; exit 2 ;;
 esac
 """
@@ -499,6 +500,18 @@ class UserInstallTest(unittest.TestCase):
         self.assertFalse(self.trusted(), "nothing asked for the trust, and the job gave it")
         self.assertIn("no dependency in `maelys-dev/tap`", self.summary.read_text())
         self.assertIn("holds nothing back", self.summary.read_text())
+
+    def test_a_dependency_homebrew_does_not_load_here_announces_no_refusal(self) -> None:
+        """Measured on Homebrew 7.0.19: neither stops the install of a new user on macOS."""
+        ran = self.install('"libmaelys-sys" => :optional',
+                           '"mbedtls"\n  on_linux do\n    depends_on "libmaelys-sys"\n  end')
+        self.assertEqual(ran.returncode, 0, ran.stdout)
+        self.assertFalse(self.trusted())
+
+    def test_a_machine_that_asks_for_no_trust_gives_no_verdict(self) -> None:
+        ran = self.install('"libmaelys-sys"', HOMEBREW_NO_REQUIRE_TAP_TRUST="1")
+        self.assertEqual(ran.returncode, 0, ran.stdout)
+        self.assertIn("::warning::", ran.stdout)
 
     def test_without_a_dependency_in_the_tap_a_refusal_contradicts(self) -> None:
         ran = self.install('"mbedtls"', FAKE_REFUSES="maelys-fixture")
@@ -553,6 +566,9 @@ class UserInstallTest(unittest.TestCase):
         for part in ("needs.publish.result == 'success'", "needs.publish.outputs.pushed == 'true'",
                      "!github.event.repository.private"):
             self.assertIn(part, condition)
+        # The bottles' runners, or the one that published when there are none.
+        self.assertIn("        runner: ${{ fromJSON(inputs.bottles != '[]' && inputs.bottles"
+                      " || format('[{0}]', inputs.macos_runner)) }}\n", job)
         self.assertNotIn("secrets.", job)
         self.assertNotIn("permissions:", job, "it reads, with the workflow's own contents: read")
         # What the bottle jobs need and a new user has not done stays theirs.

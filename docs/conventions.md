@@ -1745,7 +1745,8 @@ does not say where either came from.
   trusts it ([Tap Trust](https://docs.brew.sh/Tap-Trust)). `brew install
   maelys-dev/tap/NAME` trusts `NAME` and nothing else, so it works alone for
   a formula with no dependency in the tap, and is refused for one that has
-  any, `=> :build` included, whether a bottle is poured or not:
+  any, `=> :build` and `=> :test` included, whether a bottle is poured or not
+  (an optional one, or one under `on_linux`, is not loaded and does not count):
 
   ```
   Error: Refusing to load formula maelys-dev/tap/libmaelys-datalog from untrusted tap maelys-dev/tap.
@@ -1759,8 +1760,8 @@ does not say where either came from.
   brew install maelys-dev/tap/NAME
   ```
 
-  The trust goes to the name that is typed: an alias of the tap is refused
-  like a dependency, so a README installs a formula by its own name.
+  The trust goes to the name that is typed, and an alias of the tap is
+  refused too, so a README installs a formula by its own name.
   `check` notes a README that installs such a formula and never says `brew
   trust maelys-dev/tap`. It reads the `depends_on` of the templates, and
   being offline knows a formula of the tap by its naming, above; a README

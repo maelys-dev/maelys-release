@@ -155,6 +155,8 @@ class UntrustedInstallTest(unittest.TestCase):
                 ("trusted as a tap", "brew trust --tap maelys-dev/tap\n" + self.INSTALL, '"libmaelys-sys"'),
                 ("no sibling", self.INSTALL, '"mbedtls"'),
                 ("another tap's", self.INSTALL, '"other/tap/libmaelys-sys"'),
+                ("optional", self.INSTALL, '"libmaelys-sys" => :optional'),
+                ("Linux alone", self.INSTALL, '"mbedtls"\n  on_linux do\n    depends_on "libmaelys-sys"\n  end'),
                 ("no Homebrew", "# Fixture\n", '"libmaelys-sys"'),
                 ("another formula", "brew install maelys-dev/tap/maelys-fixture-tools\n", '"libmaelys-sys"')):
             with self.subTest(name):
