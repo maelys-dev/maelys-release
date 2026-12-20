@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.70.0 — 2026-12-20
 
 - **`tap.yml` installs the published formula as a new user does.** Since
   Homebrew 6.0.0 a formula of an untrusted tap does not load, and `brew
