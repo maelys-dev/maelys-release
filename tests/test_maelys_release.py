@@ -2612,6 +2612,53 @@ class CutTest(unittest.TestCase):
         self.assertEqual(code, maelys_cli.EXIT_OK)
         self.assertEqual(data["next"], f"maelys-release cut {self.dir} 1.3.0 --apply")
 
+    def ci_by_hand(self) -> None:
+        """The fixture's workflows replaced by one that runs by hand, committed and level with origin."""
+        for path in (self.dir / ".github" / "workflows").glob("*.yml"):
+            path.unlink()
+        self.product.write(".github/workflows/ci.yml", "name: ci\non:\n  workflow_dispatch:\njobs:\n"
+                           "  check:\n    runs-on: ubuntu-26.04\n    steps:\n      - run: make check\n")
+        self.product.write("CHANGELOG.md",
+                           "# Changelog\n\n## 1.3.0 — 2026-09-03\n\n- Next.\n\n## 1.2.3 — 2026-09-03\n\n- Something.\n")
+        self.product.git(self.dir, "add", "-A")
+        self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-qm", "ci by hand")
+        self.product.git(self.dir, "push", "-q", "origin", "main")
+        self.product.git(self.dir, "config", "tag.gpgsign", "true")
+        self.product.git(self.dir, "config", "gpg.format", "ssh")
+        self.product.git(self.dir, "config", "user.signingkey", str(self.product.work / "signing-key"))
+
+    def test_the_plan_refuses_a_ci_that_runs_by_hand(self) -> None:
+        """A product whose CI ran by hand learned it after thirty minutes of
+        --apply waiting for a check that could not come. The plan says it."""
+        self.ci_by_hand()
+        data, code = self.cut()
+        self.assertEqual(code, maelys_cli.EXIT_VIOLATIONS, data)
+        self.assertFalse(data["ready"])
+        refused = [entry["message"] for entry in data["gate"] if entry["status"] == "fail"]
+        self.assertEqual([message.split(":")[0] for message in refused],
+                         ["no workflow of .github/workflows starts on the release commit",
+                          "no workflow of .github/workflows starts on the merge commit"])
+        self.assertNotIn("next", data)
+
+    def test_apply_refuses_it_before_anything_is_written(self) -> None:
+        self.ci_by_hand()
+        data, code = self.cut(**{"--apply": True})
+        self.assertEqual(code, maelys_cli.EXIT_VIOLATIONS, data)
+        refused = [entry["message"].split(":")[0] for entry in data["gate"] if entry["status"] == "fail"]
+        self.assertEqual(refused, ["no workflow of .github/workflows starts on the release commit",
+                                   "no workflow of .github/workflows starts on the merge commit"])
+        self.assertEqual((self.dir / "VERSION").read_text(encoding="utf-8").strip(), "1.2.3")
+        self.assertEqual(self.product.git(self.dir, "branch", "--list", "release/v1.3.0"), "")
+        self.assertNotIn("commit", data)
+
+    def test_the_adopted_ci_starts_on_both_commits(self) -> None:
+        self.product.write("CHANGELOG.md",
+                           "# Changelog\n\n## 1.3.0 — 2026-09-03\n\n- Next.\n\n## 1.2.3 — 2026-09-03\n\n- Something.\n")
+        data, _ = self.cut()
+        started = [entry["message"] for entry in data["gate"] if " starts on the " in entry["message"]]
+        self.assertEqual([entry["status"] for entry in data["gate"] if entry["message"] in started], ["ok", "ok"])
+        self.assertTrue(started[0].startswith("ci.yml starts on the release commit"), started)
+
     def test_the_gate_names_the_product_own_verify_command(self) -> None:
         """A product's release gates are declared once and held at both ends:
         cut runs scripts/verify-release.sh before it writes anything."""
@@ -2832,7 +2879,9 @@ class CutTest(unittest.TestCase):
         self.ready_to_cut()
         data, code = self.cut(**{"--apply": True})
         self.assertEqual(code, maelys_cli.EXIT_OK, data)
-        said = [item for item in data["gate"] if "release commit" in item["message"]]
+        # The lines that say which workflow starts on the release commit are another matter.
+        said = [item for item in data["gate"] if "release commit" in item["message"]
+                and " starts on the " not in item["message"]]
         self.assertEqual([item["status"] for item in said], ["note"], data["gate"])
         self.assertIn("did not say", said[0]["message"])
 
