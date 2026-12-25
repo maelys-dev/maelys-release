@@ -959,7 +959,7 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
 
 
 def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout: int, poll: int, signers: pathlib.Path) -> tuple[dict, int]:
-    """Second stop: the tag, signed on the merge commit whose checks passed."""
+    """Second stop: tag the checked merge, or an explicitly checked later main."""
     project, product, version = decl.project, decl.product, data["version"]
     tag, branch, base, repository = data["tag"], data["branch"], data["base"], data["repository"]
     apply = invocation.flag("--apply")
@@ -976,19 +976,10 @@ def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout
     if not merge:
         raise Failure("PRECONDITION_FAILED", f"{pull['url']} is merged but names no merge commit.",
                       "Read the pull request on GitHub; nothing is tagged.")
-    data["commit"] = merge
-    # The two commits usually hold the same tree: the pull request adds
-    # VERSION and a header, and if the base has not moved the merge commit
-    # carries exactly that. Said, and still waited on. The rule is "the
-    # checks pass on that exact commit", and a check may legitimately differ
-    # at equal trees -- the event is pull_request on one and push on the
-    # other, the commit's own signature and its ancestry are read by some,
-    # and the protection contexts are evaluated on the merge commit. What
-    # the equality buys is a reader who knows the second wait is confirming
-    # and not discovering.
-    head_tree = git("rev-parse", f"{pull.get('headRefOid') or ''}^{{tree}}", cwd=project, check=False)
-    merge_tree = git("rev-parse", f"{merge}^{{tree}}", cwd=project, check=False)
-    data["sameTree"] = bool(head_tree) and head_tree == merge_tree
+    requested = str(invocation.option("--commit") or "")
+    if requested and not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", requested):
+        raise Failure("VALIDATION_FAILED", "--commit needs a full lowercase commit SHA.",
+                      "Read the exact origin/main commit and pass its complete SHA; nothing is tagged.")
     git("fetch", "-q", "origin", base, cwd=project)
     head = git("rev-parse", "FETCH_HEAD", cwd=project)
     if run(["git", "cat-file", "-e", f"{merge}^{{commit}}"], cwd=project).returncode != 0:
@@ -998,44 +989,78 @@ def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout
     if run(["git", "merge-base", "--is-ancestor", merge, head], cwd=project).returncode != 0:
         raise Failure("PRECONDITION_FAILED", f"the merge commit {merge[:7]} of {pull['url']} is not on origin/{base}.",
                       "The pull request was merged elsewhere, or the branch was moved; nothing is tagged.")
+    if requested and requested != head:
+        raise Failure("PRECONDITION_FAILED", f"--commit {requested[:7]} is not the current origin/{base} {head[:7]}.",
+                      "Read origin/main again and review its changes and checks before planning another tag.")
+    target = requested or merge
+    data["commit"] = target
+    # Equal trees are useful context, never a substitute for checks on the
+    # exact commit. A later target may carry a test correction absent from the
+    # release pull request, and only an explicit full SHA may select it.
+    release_tree = git("rev-parse", f"{pull.get('headRefOid') or ''}^{{tree}}", cwd=project, check=False)
+    target_tree = git("rev-parse", f"{target}^{{tree}}", cwd=project, check=False)
+    data["sameTree"] = bool(release_tree) and release_tree == target_tree
     carried = git("show", f"{merge}:VERSION", cwd=project, check=False).strip()
     if carried != version:
         raise Failure("PRECONDITION_FAILED", f"{merge[:7]} carries VERSION {carried or 'nothing'}, not {version}.",
                       "A tag names a commit that carries its version; read what was merged.")
-    date, body = changelog_entry(project, version, at=merge)
+    release_entry = changelog_entry(project, version, at=merge)
+    date, body = release_entry
     if not date:
         raise Failure("PRECONDITION_FAILED", f"{merge[:7]} has no dated CHANGELOG entry for {version}.",
                       "Read what was merged; nothing is tagged.")
+    if requested:
+        carried = git("show", f"{target}:VERSION", cwd=project, check=False).strip()
+        if carried != version:
+            raise Failure("PRECONDITION_FAILED", f"{target[:7]} carries VERSION {carried or 'nothing'}, not {version}.",
+                          "The explicit tag target must carry the release version unchanged.")
+        if changelog_entry(project, version, at=target) != release_entry:
+            raise Failure("PRECONDITION_FAILED", f"the {version} CHANGELOG entry changed after {merge[:7]}.",
+                          "A corrected main target must retain the release entry verbatim; nothing is tagged.")
     data["changelog"] = date
     gate = tag_checks(project, version, signers)
-    if merge != head:
+    if requested:
+        gate.append(("ok", f"explicit target {target[:7]} is current origin/{base} and descends from"
+                           f" release merge {merge[:7]}"))
+    elif merge != head:
         gate.append(("note", f"origin/{base} has moved past {merge[:7]}: the tag names the commit whose checks"
                              " were read, not the head of the branch"))
     if git("ls-remote", "--tags", "origin", f"refs/tags/{tag}", cwd=project, check=False):
         gate.append(("fail", f"{tag} already exists on origin; a published tag is never moved or recreated"))
     data["gate"] = [{"status": status, "message": message} for status, message in gate]
     if apply:
-        print(f"cut      waiting for the checks of {merge[:7]} in {repository}", file=log)
+        print(f"cut      waiting for the checks of {target[:7]} in {repository}", file=log)
         log.flush()
-        runs = await_checks(repository, merge, timeout, poll, log)
+        runs = await_checks(repository, target, timeout, poll, log)
     else:
-        runs = check_runs(repository, merge) or []
+        runs = check_runs(repository, target) or []
     data["checks"] = check_summary(runs)
     failed = failed_checks(runs)
     if not runs:
-        data["gate"].append({"status": "note", "message": f"no check is registered on {merge[:7]} yet"})
+        data["gate"].append({"status": "note", "message": f"no check is registered on {target[:7]} yet"})
     refused = [message for status, message in gate if status == "fail"] \
         + [f"{run['name']}: {run.get('conclusion') or run.get('status')}" for run in failed]
     data["ready"] = bool(runs) and not refused
     if not data["ready"]:
         return data, EXIT_VIOLATIONS
     if not apply:
-        data["next"] = f"{PROGRAM} cut {project} {version} --tag --apply"
+        data["next"] = (f"{PROGRAM} cut {project} {version} --tag"
+                        + (f" --commit {target}" if requested else "") + " --apply")
         return data, EXIT_OK
+    if requested:
+        # Checks may take longer than a merge. Re-read the remote immediately
+        # before signing so a plan cannot silently become a tag of yesterday's
+        # main while another correction lands during await_checks.
+        git("fetch", "-q", "origin", base, cwd=project)
+        current = git("rev-parse", "FETCH_HEAD", cwd=project)
+        if current != target:
+            raise Failure("PRECONDITION_FAILED", f"origin/{base} moved from {target[:7]} to {current[:7]}"
+                          " while its checks were read.",
+                          "Review the new main, then plan again with its full SHA; nothing is tagged.")
     message = invocation.option("--message")
     annotation = pathlib.Path(str(message)).read_text(encoding="utf-8") if message \
         else f"{product} {version}\n\n{body}\n"
-    git("tag", "-s", "-m", annotation, tag, merge, cwd=project)
+    git("tag", "-s", "-m", annotation, tag, target, cwd=project)
     # Against the file the gate read and the release workflow will read, and
     # not whichever one this checkout's git names -- or none: a new clone
     # passed the whole gate, signed, and then could not verify its own tag,
@@ -1049,7 +1074,7 @@ def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout
                       "The signing key is the signer's own to fix before the command is run again; anyone"
                       " else leaves it. Nothing was pushed.")
     git("push", "-q", "origin", f"refs/tags/{tag}", cwd=project)
-    confirm_tag(project, "origin", tag, merge, f"the tag {tag}",
+    confirm_tag(project, "origin", tag, target, f"the tag {tag}",
                 f"Read it: git ls-remote origin 'refs/tags/{tag}*'. A published tag is never moved:"
                 " if it names another commit, stop and read its history before anything else.")
     data["pushed"] = True
@@ -1130,7 +1155,7 @@ def text_cut(data: dict) -> str:
     if data.get("commit"):
         lines.append(f"{'commit':<8} {data['commit']}")
     if data.get("sameTree"):
-        lines.append(f"{'note':<8} the merge commit holds the same tree as the pull request:"
+        lines.append(f"{'note':<8} the tag target holds the same tree as the pull request:"
                      " these checks confirm what ran there, on the commit the tag will name")
     for deployment in data.get("deployments") or []:
         lines.append(f"{'approve':<8} {deployment['environment']} of {deployment['run']}")

@@ -3366,6 +3366,13 @@
               {
                 "kind": "requires",
                 "options": [
+                  "--commit",
+                  "--tag"
+                ]
+              },
+              {
+                "kind": "requires",
+                "options": [
                   "--message",
                   "--tag"
                 ]
@@ -3429,6 +3436,20 @@
                 "required": false,
                 "requires": [],
                 "summary": "The second stop: read the merged pull request and sign the tag."
+              },
+              {
+                "argument": {
+                  "name": "SHA",
+                  "type": "string"
+                },
+                "conflictsWith": [],
+                "long": "--commit",
+                "repeatable": false,
+                "required": false,
+                "requires": [
+                  "--tag"
+                ],
+                "summary": "Tag this exact current main commit after the release merge, when a checked correction followed it; never infer the target from main. Requires --tag."
               },
               {
                 "argument": {
@@ -3499,7 +3520,7 @@
               }
             ],
             "passthrough": false,
-            "synopsis": "cut DIR VERSION [--product NAME] [--mechanism MECHANISM] [--tag] [--message FILE] [--left PATH...] [--timeout MINUTES] [--apply]"
+            "synopsis": "cut DIR VERSION [--product NAME] [--mechanism MECHANISM] [--tag] [--commit SHA] [--message FILE] [--left PATH...] [--timeout MINUTES] [--apply]"
           },
           "outputMode": "json-envelope",
           "outputSchema": {
@@ -3673,7 +3694,7 @@
             "cut"
           ],
           "purpose": "Open the release of a version, then sign its tag on the merge commit whose checks passed; plan without --apply.",
-          "usage": "cut DIR VERSION [--product NAME] [--mechanism MECHANISM] [--tag] [--message FILE] [--left PATH...] [--timeout MINUTES] [--apply]"
+          "usage": "cut DIR VERSION [--product NAME] [--mechanism MECHANISM] [--tag] [--commit SHA] [--message FILE] [--left PATH...] [--timeout MINUTES] [--apply]"
         },
         {
           "available": true,
