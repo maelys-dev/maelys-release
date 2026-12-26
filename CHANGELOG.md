@@ -13,11 +13,17 @@
   when the commit exists, and a wait that ends without them names what is
   missing. The names are read from the commit itself, never from the working
   tree. `cut` starts nothing itself. `check` refuses a `by-hand` that no
-  hand can start.
+  hand can start. `declarations` returns the two as `byHand` and
+  `requiredChecks`.
 - **Impact.** [asks: nothing] [writes: nothing] A product that declares
   neither sees no change, except that `cut` now refuses a
-  `maelys-release.conf` it cannot read, which it used to ignore. One that wants them adopts this version first: an
-  older socle refuses the two words, in the product's own CI as well.
+  `maelys-release.conf` it cannot read, which it used to ignore. One that
+  wants them adopts this version first: an older socle refuses the two
+  words, in the product's own CI as well. The next adoption rewrites the
+  managed block of `AGENTS.md` and `CLAUDE.md` and the skill, which say that
+  a workflow `cut` names is started by whoever cuts the release, and how a
+  refused run is run again: a change to a managed text, hence a minor. The
+  `RELEASING.md` a repository without one receives says it too.
 
 ## 0.71.1 — 2026-12-26
 

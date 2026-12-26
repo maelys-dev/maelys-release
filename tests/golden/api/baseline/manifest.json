@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "aa9b513e9f96e012624e81409869d791cdf631ea",
-  "inputsSha256": "daae1f0fc3788e634b19dcae94c32e00f547885cc15ecbb1cae4085c3f9988cc",
+  "sourceCommit": "6cfcba8912596c67b16b433a6a267985fca10792",
+  "inputsSha256": "240412f021057da0532a7fa41902b2bd675d920126f34a79eed27dc1c9ab35b9",
   "cases": [
     "protect-classic-json",
     "protect-classic-text",

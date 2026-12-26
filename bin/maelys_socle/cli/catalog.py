@@ -209,7 +209,8 @@ def build(context: Context) -> SocleProgram:
                  schema={"type": "object", "additionalProperties": False,
                          "required": ["valid", "product", "project", "version", "mechanism", "dependencies",
                                       "linuxPackages", "macosPackages", "formulas", "targets",
-                                      "manifestPatterns", "channels", "gate", "afterVersion", "fuzz",
+                                      "manifestPatterns", "channels", "gate", "afterVersion", "byHand",
+                                      "requiredChecks", "fuzz",
                                       "declared", "pinned", "managedBy", "runners", "workflows", "carried",
                                       "unreleased", "checks"],
                          "properties": {"valid": {"type": "boolean"}, "product": {"type": "string"},
@@ -234,6 +235,7 @@ def build(context: Context) -> SocleProgram:
                                                            "registry": {"type": "string"}}}},
                                         "gate": {"enum": ["", "reviewer", "none"]},
                                         "afterVersion": {"type": "string"},
+                                        "byHand": {"type": "string"}, "requiredChecks": STRINGS,
                                         "declared": {"type": "object", "additionalProperties": False,
                                                      "required": ["targets", "manifestPatterns"],
                                                      "properties": {"targets": STRINGS,
@@ -318,7 +320,8 @@ def build(context: Context) -> SocleProgram:
                                                               "signsToday": {"type": "boolean"},
                                                               "refusal": {"type": "string"}}}}}}),
         cli.transaction("cut", "cut",
-                        "Open the release of a version, then sign its tag on the merge commit whose checks passed;"
+                        "Open the release of a version, then sign its tag on the merge commit whose checks passed,"
+                        " each one [cut] require names having succeeded;"
                         " plan without --apply.",
                         handle_cut, commit=True,
                         operands=[DIR_OPERAND, cli.operand("VERSION", "The version this release carries, X.Y.Z.")],
@@ -331,7 +334,8 @@ def build(context: Context) -> SocleProgram:
                                             " accepted only for a file the audit would refuse, named"
                                             " relative to DIR.",
                                             cli.argument("PATH"), repeatable=True, conflicts_with=("--tag",)),
-                                 cli.option("--timeout", "Minutes to wait for the checks of a commit.",
+                                 cli.option("--timeout", "Minutes to wait for the checks of a commit, counted from when the wait"
+                                            " starts: a run started by hand has to fit in whole.",
                                             cli.argument("MINUTES", "integer", minimum=1, maximum=240), default="30"),
                                  cli.option("--poll", "Seconds between two readings of the checks.",
                                             cli.argument("SECONDS", "integer", minimum=5, maximum=300), default="15",
