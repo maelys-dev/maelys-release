@@ -2612,25 +2612,32 @@ class CutTest(unittest.TestCase):
         self.assertEqual(code, maelys_cli.EXIT_OK)
         self.assertEqual(data["next"], f"maelys-release cut {self.dir} 1.3.0 --apply")
 
-    def ci_by_hand(self) -> None:
-        """The fixture's workflows replaced by one that runs by hand, committed and level with origin."""
+    def only_workflow(self, event: str) -> None:
+        """The fixture's workflows replaced by one that `event` alone starts, committed and level with origin."""
         for path in (self.dir / ".github" / "workflows").glob("*.yml"):
             path.unlink()
-        self.product.write(".github/workflows/ci.yml", "name: ci\non:\n  workflow_dispatch:\njobs:\n"
+        self.product.write(".github/workflows/ci.yml", f"name: ci\non:\n  {event}:\njobs:\n"
                            "  check:\n    runs-on: ubuntu-26.04\n    steps:\n      - run: make check\n")
         self.product.write("CHANGELOG.md",
                            "# Changelog\n\n## 1.3.0 — 2026-09-03\n\n- Next.\n\n## 1.2.3 — 2026-09-03\n\n- Something.\n")
         self.product.git(self.dir, "add", "-A")
-        self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-qm", "ci by hand")
+        self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-qm", "one workflow")
         self.product.git(self.dir, "push", "-q", "origin", "main")
         self.product.git(self.dir, "config", "tag.gpgsign", "true")
         self.product.git(self.dir, "config", "gpg.format", "ssh")
         self.product.git(self.dir, "config", "user.signingkey", str(self.product.work / "signing-key"))
 
-    def test_the_plan_refuses_a_ci_that_runs_by_hand(self) -> None:
-        """A product whose CI ran by hand learned it after thirty minutes of
-        --apply waiting for a check that could not come. The plan says it."""
-        self.ci_by_hand()
+    def test_a_ci_started_by_hand_is_noted_and_does_not_stop_the_plan(self) -> None:
+        self.only_workflow("workflow_dispatch")
+        data, code = self.cut()
+        self.assertEqual(code, maelys_cli.EXIT_OK, data)
+        self.assertTrue(data["ready"])
+        self.assertEqual([entry["status"] for entry in data["gate"] if "a hand can start it" in entry["message"]],
+                         ["note", "note"])
+
+    def test_the_plan_refuses_a_ci_that_nothing_starts(self) -> None:
+        """--apply waited thirty minutes for a check that could not come. The plan says it."""
+        self.only_workflow("workflow_call")
         data, code = self.cut()
         self.assertEqual(code, maelys_cli.EXIT_VIOLATIONS, data)
         self.assertFalse(data["ready"])
@@ -2641,7 +2648,7 @@ class CutTest(unittest.TestCase):
         self.assertNotIn("next", data)
 
     def test_apply_refuses_it_before_anything_is_written(self) -> None:
-        self.ci_by_hand()
+        self.only_workflow("workflow_call")
         data, code = self.cut(**{"--apply": True})
         self.assertEqual(code, maelys_cli.EXIT_VIOLATIONS, data)
         refused = [entry["message"].split(":")[0] for entry in data["gate"] if entry["status"] == "fail"]

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **`cut` no longer refuses a repository whose checks are started by hand.**
+  0.71.0 refused a release when no workflow starts by itself on the release
+  commit or on the merge commit. A run started by hand registers its checks
+  on the head of its branch, and `cut` waits on them as on any other: the
+  refusal closed a way that 0.70.0 left open to a product whose CI runs on
+  pull requests and by hand but on no push. Such a workflow is now a note,
+  which says on which branch to start it, when, and that `--timeout` must
+  cover the whole run, from the moment `cut` starts waiting. A workflow that
+  asks for an input with no default, as a product's `release.yml` does to
+  replay a tag, is not counted; any other that a hand can start is, whether
+  or not it checks the repository. What `cut` signs on is unchanged: checks
+  that passed on that exact commit.
+- **Impact.** [asks: nothing] [writes: nothing] A product whose CI is started
+  by hand can be cut again: start it on `release/vX.Y.Z` while `cut --apply`
+  waits, then on the base branch once the pull request is merged.
+
 ## 0.71.0 — 2026-12-26
 
 - **The plan of `cut` says whether a workflow starts on the commits it

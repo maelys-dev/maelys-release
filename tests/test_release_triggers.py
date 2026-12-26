@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
 """The plan of `cut` says whether a workflow starts on the commits it waits on.
 
-A product whose CI ran by hand learned it from `cut --apply`: the release's
-pull request opened, thirty minutes of "no check registered yet" followed,
-then a refusal, with the pull request left open. `cut --tag` would have done
-the same on the merge commit. Both facts were in .github/workflows before
-anything was written.
+`cut --apply` on a repository that nothing starts a check in opened the
+release's pull request, waited thirty minutes on "no check registered yet",
+then refused with the pull request left open, and `cut --tag` would have
+done the same on the merge commit. Both facts were in .github/workflows
+before anything was written.
 
 Measured at both ends, as every rule that can refuse a release: each refusal
 below sits beside the same workflow one filter away, where the commit is
-started on. Read on the fleet, it refused the products whose CI runs only by
-hand, on a label, or behind a paths filter that VERSION never crosses, and
-nothing else. A workflow it cannot follow, or a merge queue, is a note: a
-refusal needs every workflow read.
+started on. A workflow it cannot follow, a merge queue, or a workflow that a
+hand can start is a note: a refusal needs a check that cannot come.
 """
 from __future__ import annotations
 
@@ -46,8 +44,8 @@ class TriggersTest(unittest.TestCase):
     def statuses(self, after_version: str = "", changed: tuple = ("VERSION",)) -> list:
         return [status for status, _ in self.verdicts(after_version, changed)]
 
-    def test_a_workflow_run_by_hand_refuses_both_commits(self) -> None:
-        self.workflow("  workflow_dispatch:\n")
+    def test_a_workflow_that_only_a_clock_starts_refuses_both_commits(self) -> None:
+        self.workflow("  schedule:\n    - cron: '42 0 * * *'\n")
         verdicts = self.verdicts()
         self.assertEqual([status for status, _ in verdicts], ["fail", "fail"])
         self.assertIn("starts on the release commit: none runs on a pull request into main or a push of"
@@ -55,6 +53,49 @@ class TriggersTest(unittest.TestCase):
         self.assertIn("add pull_request with 'branches: [main]'", verdicts[0][1])
         self.assertIn("none runs on a push to main that carries VERSION, so cut --tag would wait --timeout",
                       verdicts[1][1])
+
+    def test_a_workflow_started_by_hand_is_a_note_that_says_where_to_start_it(self) -> None:
+        # A run started by hand registers its checks on the head of its
+        # branch: 0.71.0 refused a cut that this makes possible.
+        self.workflow("  workflow_dispatch:\n")
+        verdicts = self.verdicts()
+        self.assertEqual([status for status, _ in verdicts], ["note", "note"])
+        self.assertIn("ci.yml, because a hand can start it. Start by hand the one that checks this"
+                      " repository, on release/v1.3.0 once --apply has pushed it, and give --timeout",
+                      verdicts[0][1])
+        self.assertIn("on main once the pull request is merged", verdicts[1][1])
+
+    def test_a_pull_request_and_a_hand_leave_the_merge_commit_to_the_hand(self) -> None:
+        # A product of the fleet: pull requests into main, and by hand, no push.
+        self.workflow("  pull_request:\n    branches: [main]\n  workflow_dispatch:\n")
+        verdicts = self.verdicts()
+        self.assertEqual([status for status, _ in verdicts], ["ok", "note"])
+        self.assertNotIn("by hand", verdicts[0][1])
+
+    def test_a_workflow_that_asks_for_an_input_does_not_check_a_commit(self) -> None:
+        # The release.yml of a product is one: a hand replays a tag with it.
+        required = "  workflow_dispatch:\n    inputs:\n      tag:\n        required: true\n        type: string\n"
+        self.workflow(required)
+        self.assertEqual(self.statuses(), ["fail", "fail"])
+        self.workflow(required + "        default: next\n")
+        self.assertEqual(self.statuses(), ["note", "note"])
+        self.workflow(required.replace("true", "false"))
+        self.assertEqual(self.statuses(), ["note", "note"])
+        for word in ("True", "TRUE", "'true'", '"true"', "true # a tag"):
+            self.workflow(required.replace("true", word))
+            self.assertEqual(self.statuses(), ["fail", "fail"], word)
+
+    def test_inputs_in_a_flow_mapping_are_said_to_be_unread(self) -> None:
+        for on in ("  workflow_dispatch: {inputs: {tag: {required: true}}}\n",
+                   "  workflow_dispatch:\n    inputs: {tag: {required: true}}\n",
+                   "  workflow_dispatch:\n    inputs:\n      tag: {required: true, type: string}\n"):
+            self.workflow(on)
+            verdicts = self.verdicts()
+            self.assertEqual([status for status, _ in verdicts], ["note", "note"], on)
+            self.assertIn("ci.yml, because its `on` is written in a form this reader does not follow", verdicts[0][1])
+            self.assertNotIn("by hand", verdicts[0][1])
+        self.workflow("  workflow_dispatch: {}\n")
+        self.assertIn("a hand can start it", self.verdicts()[0][1])
 
     def test_no_workflow_at_all_refuses_too(self) -> None:
         shutil.rmtree(self.dir / ".github")
@@ -162,7 +203,9 @@ class TriggersTest(unittest.TestCase):
 
     def test_an_input_named_push_is_not_the_push_event(self) -> None:
         self.workflow("  workflow_dispatch:\n    inputs:\n      push:\n        type: boolean\n")
-        self.assertEqual(self.statuses(), ["fail", "fail"])
+        verdicts = self.verdicts()
+        self.assertEqual([status for status, _ in verdicts], ["note", "note"])
+        self.assertIn("a hand can start it", verdicts[1][1])
 
     def test_a_workflow_this_reader_cannot_follow_is_a_note_and_never_a_refusal(self) -> None:
         self.write(CI.replace("on:\n{on}\n", "on: {pull_request: {}, push: {branches: [main]}}\n"))
