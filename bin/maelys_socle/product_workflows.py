@@ -293,3 +293,223 @@ def read_workflows(project: pathlib.Path, socle: "tuple[pathlib.Path, object] | 
             "graphUnresolved": graph_unresolved,
         })
     return observed
+
+
+# ---- which workflows start on one push or pull request -----------------------
+#
+# `cut` waits for checks on two commits it makes: the release commit, which a
+# pull request into the base branch or the push of its branch starts a
+# workflow on, and the merge commit, which only a push to the base branch
+# does. A repository whose CI runs by hand gets no check on either, and cut
+# found out by waiting its whole timeout for a check that could not come.
+
+# What a pull request event is by default, and what opening the release's
+# pull request sends: a `types:` that names none of them never starts.
+PULL_REQUEST_OPENING = ("opened", "synchronize", "reopened")
+# Why a workflow may start and cannot be counted as starting.
+MAY_PATHS, MAY_UNREAD = "paths", "unread"
+EMPTY = ("", "{}", "~", "null")
+
+
+def filter_pattern(pattern: str) -> "re.Pattern[str]":
+    """GitHub's filter glob, as its cheat sheet states it.
+
+    * stops at /, ** does not, and **/ also matches no directory at all;
+    ? and + repeat the character before them, zero or one time and one or
+    more; [...] is a class, read as written.
+    """
+    expression = ""
+    index = 0
+    while index < len(pattern):
+        if pattern.startswith("**/", index):
+            expression += "(?:.*/)?"
+            index += 3
+        elif pattern.startswith("**", index):
+            expression += ".*"
+            index += 2
+        elif pattern[index] == "*":
+            expression += "[^/]*"
+            index += 1
+        elif pattern[index] in "?+" and expression:
+            expression += pattern[index]
+            index += 1
+        elif pattern[index] == "[" and pattern.find("]", index + 1) != -1:
+            closing = pattern.find("]", index + 1)
+            expression += pattern[index:closing + 1]
+            index = closing + 1
+        else:
+            expression += re.escape(pattern[index])
+            index += 1
+    try:
+        return re.compile(expression)
+    except re.error:
+        return re.compile(re.escape(pattern))
+
+
+def filter_matches(value: str, patterns: list) -> bool:
+    """Whether a filter list takes `value`: the last pattern that matches decides, ! takes back."""
+    taken = False
+    for pattern in patterns:
+        negated = pattern.startswith("!")
+        if filter_pattern(pattern[1:] if negated else pattern).fullmatch(value):
+            taken = not negated
+    return taken
+
+
+def value_of(raw: str) -> str:
+    """The value after a key's colon: yaml_scalar, and nothing when only a comment follows."""
+    value = yaml_scalar(raw)
+    return "" if value.startswith("#") else value
+
+
+def unquoted_word(value: str) -> str:
+    return value.strip().strip("\"'")
+
+
+def flow_items(value: str) -> list:
+    """The items of a flow list `[a, b]`, a list written on one line or several."""
+    inner = value.strip()
+    inner = inner[1:inner.rindex("]")] if "]" in inner else inner[1:]
+    return [unquoted_word(item) for item in inner.replace("\n", " ").split(",") if item.strip()]
+
+
+def mapping(lines: list) -> "tuple[dict, list, bool]":
+    """({key: (inline value, lines below)}, items of a sequence, whether every line was read).
+
+    One level of a block, by indentation. Comments are dropped, and a `- item`
+    written at its key's own indentation belongs to that key, as YAML reads it.
+    """
+    content = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    keys: dict = {}
+    items: list = []
+    read = True
+    if not content:
+        return keys, items, read
+    indent = len(content[0]) - len(content[0].lstrip())
+    current = ""
+    for line in content:
+        depth = len(line) - len(line.lstrip())
+        stripped = line.strip()
+        if depth < indent:
+            read = False
+            break
+        if depth > indent:
+            if current:
+                keys[current][1].append(line)
+            continue
+        if stripped.startswith("-"):
+            if current and keys[current][0] in ("",):
+                keys[current][1].append(line)
+            else:
+                items.append(value_of(stripped[1:]))
+                current = ""
+            continue
+        found = re.match(r"""^(["']?)([^"':]+)\1\s*:(.*)$""", stripped)
+        if not found:
+            read = False
+            current = ""
+            continue
+        current = found.group(2).strip()
+        keys[current] = (value_of(found.group(3)), [])
+    return keys, items, read
+
+
+def listed(value: str, below: list) -> list:
+    """The values of a filter key: a flow list, a scalar, or `- item` lines below it."""
+    if value.startswith("["):
+        return flow_items(" ".join([value] + [line.strip() for line in below]))
+    if value not in EMPTY:
+        return [unquoted_word(value)]
+    return [unquoted_word(value_of(line.strip()[1:])) for line in below
+            if line.strip().startswith("-")]
+
+
+def triggers(text: str) -> "dict | None":
+    """{event: (inline value, lines below)} of a workflow's `on`, None when it cannot be read.
+
+    Read in every shape GitHub accepts that a line reader can follow: a
+    scalar, a flow list, a block of keys or of `- event` items, the key
+    quoted or followed by a comment. A flow mapping, or a line this cannot
+    place, is None: a workflow that is not read is not counted as starting
+    nothing.
+    """
+    lines = text.replace("\r\n", "\n").split("\n")
+    for index, line in enumerate(lines):
+        found = re.match(r"""^(?:on|"on"|'on'|true)\s*:(.*)$""", line)
+        if not found:
+            continue
+        inline = value_of(found.group(1))
+        if inline.startswith("{"):
+            return None
+        if inline.startswith("["):
+            return {event: ("", []) for event in flow_items(inline)}
+        if inline:
+            return {unquoted_word(inline): ("", [])}
+        body = []
+        for following in lines[index + 1:]:
+            if following.strip() and not following[:1].isspace() and not following.startswith("#"):
+                break
+            body.append(following)
+        keys, items, read = mapping(body)
+        if not read:
+            return None
+        return {**{unquoted_word(item): ("", []) for item in items}, **keys}
+    return {}
+
+
+def starts_on(project: pathlib.Path, event: str, ref: str, changed: list, more: bool) -> tuple[list, list]:
+    """(workflows that start, [(workflow, why)] that may) on one event of `ref`.
+
+    `ref` is the pushed branch for `push` and the base branch for
+    `pull_request` and `merge_group`. `changed` is what the commit changes at
+    least, and `more` says it may change other files the reader cannot know:
+    a paths filter that refuses `changed` may then still start. A workflow
+    whose `on` this reader cannot follow may start too, and is never counted
+    as starting nothing. `pull_request_target` is not read: it runs on the
+    base branch's commit, never on the commit the pull request carries.
+    """
+    workflows = project / ".github" / "workflows"
+    starting, maybe = [], []
+    for path in sorted(workflows.glob("*.y*ml")) if workflows.is_dir() else []:
+        events = triggers(path.read_text(encoding="utf-8", errors="replace"))
+        if events is None:
+            maybe.append((path.name, MAY_UNREAD))
+            continue
+        if event not in events:
+            continue
+        value, below = events[event]
+        if value not in EMPTY:
+            maybe.append((path.name, MAY_UNREAD))
+            continue
+        filters, _, read = mapping(below)
+        if not read:
+            maybe.append((path.name, MAY_UNREAD))
+            continue
+
+        def values(key: str) -> list:
+            return listed(*filters[key]) if key in filters else []
+
+        if event == "pull_request":
+            types = values("types")
+            if types and not set(types) & set(PULL_REQUEST_OPENING):
+                continue
+        branches, ignored = values("branches"), values("branches-ignore")
+        if event == "push" and not branches and not ignored and (values("tags") or values("tags-ignore")):
+            # Tags alone: a branch push starts nothing.
+            continue
+        if branches and not filter_matches(ref, branches):
+            continue
+        if ignored and filter_matches(ref, ignored):
+            continue
+        paths, paths_ignored = values("paths"), values("paths-ignore")
+        if paths:
+            taken = any(filter_matches(name, paths) for name in changed)
+        elif paths_ignored:
+            taken = any(not filter_matches(name, paths_ignored) for name in changed)
+        else:
+            taken = True
+        if taken:
+            starting.append(path.name)
+        elif more:
+            maybe.append((path.name, MAY_PATHS))
+    return starting, maybe

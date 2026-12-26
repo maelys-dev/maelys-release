@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- **The plan of `cut` says whether a workflow starts on the commits it
+  waits on.** A product whose CI ran by hand learned it from `--apply`: the
+  release's pull request opened, thirty minutes of "no check registered
+  yet" followed, then a refusal with the pull request left open, and `cut
+  --tag` would have done the same on the merge commit. The plan, and
+  `--apply` before it writes anything, now read `.github/workflows` for the
+  two: a pull request into the base branch or a push of the release branch
+  for the release commit, a push to the base branch for the merge commit,
+  each carrying `VERSION`, and `CHANGELOG.md` when the entry is committed
+  with it. The branch, `types` and paths filters are read with GitHub's
+  patterns, a push filtered on tags alone starts no branch, and
+  `pull_request_target`, which runs on the base, is not counted. A line says
+  which workflow starts on each; none refuses, with the trigger to add. A
+  refusal needs every workflow read: one whose `on` this reader cannot
+  follow, a paths filter only what `[cut] after-version` rewrites could
+  cross, or a merge queue, is a note. A check posted by an application
+  outside `.github/workflows` is not read; none in the fleet is.
+- **Impact.** [asks: nothing] [writes: nothing] A product whose CI runs by
+  hand, on a label alone, or behind a paths filter that `VERSION` never
+  crosses, is refused by `cut` before it writes, where it was refused after
+  its timeout with a pull request left open.
+
 ## 0.70.0 — 2026-12-20
 
 - **`tap.yml` installs the published formula as a new user does.** Since

@@ -23,6 +23,7 @@ from .forge import forge
 from .github import (check_runs, cut_repository, default_branch, github_api, tag_deployments)
 from .host import git, run
 from .identity import socle_data
+from .product_workflows import MAY_PATHS, MAY_UNREAD, starts_on
 from .project import names_git_gave, project_of
 from .release_checks import repository_checks, tag_checks
 from .writes import confirm_ref, confirm_tag
@@ -742,6 +743,64 @@ def moved_pins_named(project: pathlib.Path, entry: str) -> list[tuple[str, str]]
     return found
 
 
+def release_triggers(decl: Declarations, base: str, branch: str, changed: list[str]) -> list[tuple[str, str]]:
+    """Whether a workflow of the repository starts on the two commits cut waits on.
+
+    A product whose CI ran by hand learned it from --apply: the pull request
+    opened, then thirty minutes of "no check registered yet", then a refusal
+    with the pull request left open. Its workflows said so from the start.
+    `changed` is what the release commit carries -- VERSION, and
+    CHANGELOG.md when the entry is written in the same commit -- and the
+    merge commit carries the same against the base; what [cut] after-version
+    rewrites is unknown until it runs. Read from .github/workflows alone: a
+    check posted by an application outside them is not seen here, and none
+    of the fleet's is. A refusal needs every workflow read: one this reader
+    cannot follow, or a merge queue, is a note.
+    """
+    more = bool(decl.after_version)
+    carried = " and ".join(changed)
+    reasons = {
+        MAY_PATHS: f"[cut] after-version may rewrite a file {{its}} paths filter takes, and {carried} alone"
+                   " crosses none",
+        MAY_UNREAD: "{its} `on` is written in a form this reader does not follow",
+        "merge_group": f"a merge queue checks what lands on {base} through merge_group, which this reader"
+                       " does not follow",
+    }
+    moments = (("release commit", f"a pull request into {base} or a push of {branch}", "--apply",
+                [("pull_request", base), ("push", branch)],
+                f"add pull_request with 'branches: [{base}]' to the workflow that checks this repository"),
+               ("merge commit", f"a push to {base}", "cut --tag",
+                [("push", base), ("merge_group", base)],
+                f"add push with 'branches: [{base}]' to the workflow that checks this repository"))
+    found = []
+    for moment, starts, stage, events, fix in moments:
+        sure: list[str] = []
+        maybe: dict[str, list[str]] = {}
+        for event, ref in events:
+            started, possible = starts_on(decl.project, event, ref, changed, more)
+            if event == "merge_group":
+                possible, started = possible + [(name, "merge_group") for name in started], []
+            sure += [name for name in started if name not in sure]
+            for name, why in possible:
+                if name not in maybe.setdefault(why, []):
+                    maybe[why].append(name)
+        if sure:
+            found.append(("ok", f"{', '.join(sure)} {'starts' if len(sure) == 1 else 'start'} on the {moment}"
+                                f" ({starts})"))
+        elif maybe:
+            said = "; ".join(f"{', '.join(names)}, because "
+                             + reasons[why].format(its="its" if len(names) == 1 else "their")
+                             for why, names in maybe.items())
+            found.append(("note", f"no workflow surely starts on the {moment} ({starts}), and some may: {said}."
+                                  f" If none does, {stage} waits --timeout for a check and refuses"))
+        else:
+            found.append(("fail", f"no workflow of .github/workflows starts on the {moment}: none runs on"
+                                  f" {starts} that carries {carried}, so {stage} would wait --timeout for a"
+                                  " check that cannot come, then refuse. A tag is pushed only on a commit this"
+                                  f" repository checked: {fix}"))
+    return found
+
+
 def plan_audit(project: pathlib.Path, decl: Declarations, version: str, left: list[str]) -> list[tuple[str, str]]:
     """The audit --apply holds after the write, held on the tree as it is.
 
@@ -800,7 +859,8 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
         data["left"] = left
     # The bump in progress is the only change the release commit may carry:
     # anything else in the worktree would ride into a tagged commit unread.
-    unexpected = sorted(path for path, code in worktree_paths(project).items()
+    status = worktree_paths(project)
+    unexpected = sorted(path for path, code in status.items()
                         if code != "??" and path not in ("VERSION", "CHANGELOG.md"))
     if unexpected:
         raise Failure("PRECONDITION_FAILED",
@@ -827,7 +887,8 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
         raise Failure("PRECONDITION_FAILED",
                       f"{base} is {ahead} ahead and {behind} behind origin/{base}.",
                       f"Bring the two together before cutting: the pull request is opened against origin/{base}.")
-    gate = cut_gate(decl, version, signers) + moved_pins_named(project, body)
+    gate = cut_gate(decl, version, signers) + moved_pins_named(project, body) \
+        + release_triggers(decl, base, branch, ["VERSION"] + (["CHANGELOG.md"] if "CHANGELOG.md" in status else []))
     if not invocation.flag("--apply"):
         # Held before the gate decides, because it needs neither a key nor
         # GitHub: an operator who is not the signer reads the plan whose
