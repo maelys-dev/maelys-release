@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.72.0 — 2026-12-26
 
 - **A product may name the checks a tag needs, and the workflow a hand
   starts.** Any single check satisfied the wait of `cut`: one that starts by
