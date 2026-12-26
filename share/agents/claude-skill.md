@@ -47,7 +47,11 @@ there is normative).
    2 on those alone is expected of anyone else: leave them, and never
    configure a key to turn them green. The verify command, `[cut]
    after-version`, GitHub's verdict on the release commit and the
-   checks run under `--apply` only.
+   checks run under `--apply` only. When `cut` says to start a workflow by
+   hand, here or at step 4, someone starts it: `[cut] by-hand` of
+   `maelys-release.conf` names it, and `[cut] require` the checks a tag
+   waits for. A run that failed is run again, `gh run rerun RUN --failed`,
+   never started a second time: the refused check would stay on the commit.
 3. Merge that pull request under this repository's own rules. `cut` never
    merges its own: a command that did would work only where the default
    branch is unprotected.

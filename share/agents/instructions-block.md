@@ -37,8 +37,12 @@ when it has what they name.
   does exactly that in two stops: it writes `VERSION`, commits it signed on
   `release/vX.Y.Z`, opens the pull request and waits for its checks; after
   the merge, `cut DIR X.Y.Z --tag --apply` signs the tag on the merge commit
-  those checks ran on. It never merges its own pull request. **An adoption
-  does not have to be published**: it travels in the next release.
+  those checks ran on. It never merges its own pull request. When `cut`
+  says to start a workflow by hand, someone starts it: `[cut] by-hand` of
+  `maelys-release.conf` names it, and `[cut] require` the checks a tag waits
+  for. A run that failed is run again, `gh run rerun RUN --failed`, never
+  started a second time: the refused check would stay on the commit. **An
+  adoption does not have to be published**: it travels in the next release.
 - `VERSION` says what was published last — `0.0.0` before a first release
   — until `cut` writes it: moved by hand ahead of a `cut`, it is refused as
   not coming after itself. A release is handed over with its entry titled

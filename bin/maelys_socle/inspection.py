@@ -169,6 +169,7 @@ def handle_declarations(invocation: Invocation, context: Context) -> tuple[dict,
             "channels": [{"name": name, "registry": kind} for name, kind in decl.channels],
             "gate": decl.gate,
             "afterVersion": decl.after_version,
+            "byHand": decl.by_hand, "requiredChecks": decl.required_checks,
             "fuzz": {"harnesses": decl.fuzz_harnesses, "runs": decl.fuzz_runs},
             "checks": decl.applicable()}, \
         EXIT_OK if decl.valid else EXIT_VIOLATIONS

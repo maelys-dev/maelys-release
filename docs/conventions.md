@@ -556,6 +556,8 @@ who says it beforehand:
 | a `HEAD` that is not the default branch, level with `origin` | the checkout, the network | no |
 | the gate: the signing configuration, the key among the allowed signers, a shallow clone, the previous tag, a free `vX.Y.Z`, the `release` environment | the signer's machine, GitHub | no; `preflight` reads it for a product the socle releases |
 | a pin moved since the last tag that the entry does not name | the history | no: two more readings of git, on an entry `check` cannot choose |
+| no workflow of `.github/workflows` that can start on the release commit or on the merge commit; a `[cut] by-hand` no hand can start | the tree | refuses such a `by-hand`, and says nothing of the triggers |
+| a `maelys-release.conf` that cannot be read | the commit | refuses it |
 | under `--apply` only: the product's verify command, `[cut] after-version` and the audit of the bump, GitHub's verdict on the release commit, the checks | a run | no, and neither does the plan |
 
 **The plan of `cut` reads the rest, and is not the signer's gate handed to
@@ -579,8 +581,8 @@ themselves.
 request, takes **its merge commit** — never `origin/main`, which another
 merge can move between the two — verifies that commit is on the default
 branch, carries `VERSION` = `X.Y.Z` and a dated changelog entry, waits
-for every one of its checks to be green, then signs the tag on it and
-pushes. The annotation is the changelog entry unless `--message FILE`
+for every one of its checks to be green, those `[cut] require` names
+among them, then signs the tag on it and pushes. The annotation is the changelog entry unless `--message FILE`
 gives another. Both stops plan without `--apply`, and neither is
 required: the ceremony by hand remains what it was.
 
@@ -1042,6 +1044,9 @@ Three fields exist for that observer rather than for the product:
   actually use, defaults included. A field that folded the two made a fleet
   read "every product targets these three" where the truth was "no product
   declared one".
+- **`byHand`** and **`requiredChecks`** hold what `[cut]` declares of the
+  checks a tag needs, empty when it declares nothing: a repository that names
+  none is one any single passing check can release.
 - **`workflows`** holds, for each file of `.github/workflows/`, the events
   that start it, the branch and tag filters of its `push`, its job names, the
   runners it selects and whether one of its jobs calls the socle. A

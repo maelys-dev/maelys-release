@@ -66,6 +66,8 @@ class CheckReadsItTest(unittest.TestCase):
         checks = [check["message"] for check in product.json("check", str(product.dir))["data"]["checks"]]
         self.assertTrue(any("[cut] by-hand: matrix.yml" in message for message in checks), checks)
         self.assertTrue(any(f"[cut] requires: {MATRIX}" in message for message in checks), checks)
+        data = product.json("declarations", str(product.dir))["data"]
+        self.assertEqual((data["byHand"], data["requiredChecks"]), ("matrix.yml", [MATRIX]))
 
 
 class AwaitTest(unittest.TestCase):
