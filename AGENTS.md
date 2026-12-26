@@ -39,10 +39,13 @@ rules below hold whatever that mechanism is; the complete conventions are in
   `release/vX.Y.Z`, opens the pull request and waits for its checks, and
   `cut DIR X.Y.Z --tag --apply` then signs the tag on the merge commit
   those checks ran on. It never merges its own pull request. When `cut`
-  says to start a workflow by hand, someone starts it: `[cut] by-hand` of
-  `maelys-release.conf` names it, and `[cut] require` the checks a tag waits
-  for. A run that failed is run again, `gh run rerun RUN --failed`, never
-  started a second time: the refused check would stay on the commit.
+  says to start a workflow by hand, that is for whoever cuts the release:
+  hand them the command it printed, and start it only if they ask. `[cut]
+  by-hand` of `maelys-release.conf` declares that workflow, and `[cut]
+  require` the checks `cut` waits for, on the release commit and on the
+  merge commit. A run started by hand that failed for a reason outside the
+  commit is run again, `gh run rerun RUN --failed`, never started a second
+  time: the refused check would stay on the commit.
 - `VERSION` moves with a release, never ahead of one. Made by hand, as
   `RELEASING.md` describes it, the release moves it in the pull request
   that prepares the tag. Made with `cut`, it is `cut` that writes it:

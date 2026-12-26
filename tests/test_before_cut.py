@@ -727,7 +727,9 @@ class SaidToTheAgentTest(unittest.TestCase):
             self.assertIn("`tag.gpgsign`, `user.signingkey` and the signing key are the signer's own", text, name)
             self.assertIn("exit 2 on those alone is expected of anyone else", text, name)
             self.assertIn("never configure a key to turn them green", text, name)
-            # Who starts a workflow cut only names, and what a second start would leave behind.
+            # Whose it is to start a workflow cut only names, and what a second start would leave behind.
+            self.assertIn("that is for whoever cuts the release: hand them the command it printed, and start it only"
+                          " if they ask", text, name)
             self.assertIn("When `cut` says to start a workflow by hand", text, name)
             self.assertIn("`gh run rerun RUN --failed`, never started a second time", text, name)
             # What it does not reach.

@@ -35,7 +35,8 @@ there is normative).
    tag, existing `vX.Y.Z`, `release` environment not limited to tags
    `v*`) before writing anything, then commits `VERSION` signed on
    `release/vX.Y.Z`, opens the pull request and waits for the checks of
-   that commit to exist and to finish. Without `--apply` it reads the
+   that commit to exist and to finish, and for those `[cut] require` names
+   to succeed. Without `--apply` it reads the
    release as `cut` will and changes no file of the product and nothing
    on GitHub — it fetches, so it needs `gh`, the network and a `main`
    level with `origin`. Run it that way first. What it says of the
@@ -48,10 +49,13 @@ there is normative).
    configure a key to turn them green. The verify command, `[cut]
    after-version`, GitHub's verdict on the release commit and the
    checks run under `--apply` only. When `cut` says to start a workflow by
-   hand, here or at step 4, someone starts it: `[cut] by-hand` of
-   `maelys-release.conf` names it, and `[cut] require` the checks a tag
-   waits for. A run that failed is run again, `gh run rerun RUN --failed`,
-   never started a second time: the refused check would stay on the commit.
+   hand, here or at step 4, that is for whoever cuts the release: hand
+   them the command it printed, and start it only if they ask. `[cut]
+   by-hand` of `maelys-release.conf` declares that workflow, and `[cut]
+   require` the checks `cut` waits for, on the release commit and on the
+   merge commit. A run started by hand that failed for a reason outside
+   the commit is run again, `gh run rerun RUN --failed`, never started a
+   second time: the refused check would stay on the commit.
 3. Merge that pull request under this repository's own rules. `cut` never
    merges its own: a command that did would work only where the default
    branch is unprotected.

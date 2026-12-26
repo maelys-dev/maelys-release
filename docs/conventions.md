@@ -449,7 +449,8 @@ is not the default branch up to date with `origin`, the product's own
 `vX.Y.Z`, and, for a product the socle releases, the `release`
 environment. It then writes `VERSION`, commits it signed on
 `release/vX.Y.Z`, opens the pull request and **waits for the checks of
-that commit to exist and to finish**. Waiting for them to exist is the
+that commit to exist and to finish**, and for those `[cut] require` names
+to succeed. Waiting for them to exist is the
 point: a checks command that answers at once when no run has registered
 yet reports green on a release nobody has built. A wait that times out
 leaves the branch and its pull request behind, and running the first stop
@@ -581,10 +582,11 @@ themselves.
 request, takes **its merge commit** — never `origin/main`, which another
 merge can move between the two — verifies that commit is on the default
 branch, carries `VERSION` = `X.Y.Z` and a dated changelog entry, waits
-for every one of its checks to be green, those `[cut] require` names
-among them, then signs the tag on it and pushes. The annotation is the changelog entry unless `--message FILE`
-gives another. Both stops plan without `--apply`, and neither is
-required: the ceremony by hand remains what it was.
+for every one of its checks to be green, each one `[cut] require` names
+having succeeded, then signs the tag on it and pushes. The annotation is
+the changelog entry unless `--message FILE` gives another. Both stops
+plan without `--apply`, and neither is required: the ceremony by hand
+remains what it was.
 
 Before it pushes, the second stop verifies the tag it signed **against
 the allowed signers the gate read** — the file of the socle, which the
@@ -1045,8 +1047,10 @@ Three fields exist for that observer rather than for the product:
   read "every product targets these three" where the truth was "no product
   declared one".
 - **`byHand`** and **`requiredChecks`** hold what `[cut]` declares of the
-  checks a tag needs, empty when it declares nothing: a repository that names
-  none is one any single passing check can release.
+  checks a tag needs, as the working tree has it, where `cut` reads the
+  commit. Both are empty when it declares nothing, and when `valid` is false.
+  A repository that names no check is released on whatever checks its commit
+  happens to carry, one being enough.
 - **`workflows`** holds, for each file of `.github/workflows/`, the events
   that start it, the branch and tag filters of its `push`, its job names, the
   runners it selects and whether one of its jobs calls the socle. A

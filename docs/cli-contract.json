@@ -3683,7 +3683,7 @@
           "pattern": [
             "cut"
           ],
-          "purpose": "Open the release of a version, then sign its tag on the merge commit whose checks passed, those [cut] require names among them; plan without --apply.",
+          "purpose": "Open the release of a version, then sign its tag on the merge commit whose checks passed, each one [cut] require names having succeeded; plan without --apply.",
           "usage": "cut DIR VERSION [--product NAME] [--mechanism MECHANISM] [--tag] [--message FILE] [--left PATH...] [--timeout MINUTES] [--apply]"
         },
         {

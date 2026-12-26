@@ -321,7 +321,7 @@ def build(context: Context) -> SocleProgram:
                                                               "refusal": {"type": "string"}}}}}}),
         cli.transaction("cut", "cut",
                         "Open the release of a version, then sign its tag on the merge commit whose checks passed,"
-                        " those [cut] require names among them;"
+                        " each one [cut] require names having succeeded;"
                         " plan without --apply.",
                         handle_cut, commit=True,
                         operands=[DIR_OPERAND, cli.operand("VERSION", "The version this release carries, X.Y.Z.")],
