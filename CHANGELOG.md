@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.73.0 — 2026-12-27
 
 - **Built on maelys-cli v0.16.0 and agent-cli-spec v2.23.0** (from v0.12.3
   and v2.21.0). **An option in front of the command no longer names a
@@ -8,9 +8,9 @@
   refused with `INVALID_COMMAND`; write `maelys-release check DIR --format
   json`. The same holds between the two words of `completion install`:
   `completion --apply install zsh` is refused, `completion install zsh
-  --apply` is not. Global options followed by `--help` or `--version` still answer. An
-  empty line is the help, exit 0, where it was a refusal. A refusal of the
-  line says its cause in `error.issues`: one entry, with a reserved code and
+  --apply` is not. Global options followed by `--help` or `--version` still
+  answer. An empty line is the help, exit 0, where it was a refusal. A
+  refusal of the line says its cause in `error.issues`: one entry, with a reserved code and
   the option or operand at fault. Those lines aside, `error.code`, `message`
   and `hint` do not change. The completion scripts change:
   `maelys-release completion install SHELL --apply` refreshes an installed
