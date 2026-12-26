@@ -515,6 +515,11 @@ def starts_on(project: pathlib.Path, event: str, ref: str, changed: list, more: 
     return starting, maybe
 
 
+# What `check` and `cut` both say of a [cut] by-hand that `dispatched` names on neither side.
+NOT_BY_HAND = ("which is not a workflow a hand can start on a branch: .github/workflows holds no such file, or it"
+               " has no workflow_dispatch, or it asks for an input with no default")
+
+
 def dispatched(project: pathlib.Path) -> tuple[list, list]:
     """(workflows that a hand can start with nothing but a branch, those that may be).
 
@@ -528,7 +533,10 @@ def dispatched(project: pathlib.Path) -> tuple[list, list]:
     found, unread = [], []
     for path in sorted(workflows.glob("*.y*ml")) if workflows.is_dir() else []:
         events = triggers(path.read_text(encoding="utf-8", errors="replace"))
-        if events is None or "workflow_dispatch" not in events:
+        if events is None:
+            unread.append(path.name)
+            continue
+        if "workflow_dispatch" not in events:
             continue
         value, below = events["workflow_dispatch"]
         options, _, read = mapping(below)

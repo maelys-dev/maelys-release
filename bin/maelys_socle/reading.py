@@ -12,11 +12,11 @@ from . import authorship, dependencies
 from .constants import AGENT_BRANCHES, CARRY_USES, CI_USES, CLI_DECLARATIONS, CLI_GENERATOR, CLI_REFERENCE, DECLARATION_FILE, DOCUMENTS_REPOSITORY, FORMER_DECLARATION_FILE, FUZZ_DIRECTORIES, FUZZ_TARGET, GENERATED_HEAD_LINES, LEGACY_CLI_REFERENCES, LEGS_JOB, LEGS_USES, PROGRAM, PROSE_SUFFIXES, PUBLISHED_DOWNLOAD, RUNNER_INPUTS, SOCLE_MANIFEST_PATTERNS, SOCLE_MECHANISM, SOCLE_REPOSITORY, SOCLE_RUNNER_KEYS, SOCLE_TARGETS, TAP_NAME, UNPUBLISHED
 from .context import Context
 from .cut import entry_heading
-from .declarations import Declarations, PIN_ATTRIBUTES, parse_cli_declarations, parse_packages, parse_pin, parse_release, version_tuple
+from .declarations import Declarations, PIN_ATTRIBUTES, cut_checks, parse_cli_declarations, parse_packages, parse_pin, parse_release, version_tuple
 from .dependencies import BESIDE_CALL, CHECKOUT_SCRIPTS, DEPENDENCIES_VARIABLE, SOCLE_NAME, SOCLE_VARIABLE, sibling_readers
 from .github import github_repository
 from .host import git
-from .product_workflows import pinned_socle, read_workflows
+from .product_workflows import NOT_BY_HAND, dispatched, pinned_socle, read_workflows
 from .project import declared_value, declared_word, engaged_documents, is_utf8, unread_names
 from .texts import documentation_name_lines, is_generated, readme_links, tap_dependencies, unfenced, verified_by
 from .workflows import job_names, names_alone, sanitizers_twice, uses_commit, yaml_scalar
@@ -604,6 +604,7 @@ def read_declaration_file(decl: Declarations) -> None:
                 decl.commit_verification, decl.gate, decl.after_version, unknown, decl.package, \
                 decl.legs = \
                 parse_release(release.read_text(encoding="utf-8"))
+            decl.by_hand, decl.required_checks = cut_checks(release.read_text(encoding="utf-8"))
             for section in unknown:
                 decl.add("missing", f"{release.name}: section {section} is not one this socle knows"
                                     " ([targets], [manifest], [channels], [gate], [cut], [privacy]); what it declares"
@@ -620,6 +621,14 @@ def read_declaration_file(decl: Declarations) -> None:
                              + " ".join(absent) + ", which this repository does not carry", "conventions")
                 else:
                     decl.add("ok", f"{release.name} [cut] after-version: {decl.after_version}", "conventions")
+            if decl.by_hand:
+                if decl.by_hand in sum(dispatched(project), []):
+                    decl.add("ok", f"{release.name} [cut] by-hand: {decl.by_hand}", "conventions")
+                else:
+                    decl.add("missing", f"{release.name} [cut] by-hand names {decl.by_hand}, {NOT_BY_HAND}",
+                             "conventions")
+            if decl.required_checks:
+                decl.add("ok", f"{release.name} [cut] requires: " + ", ".join(decl.required_checks), "conventions")
             if decl.targets:
                 decl.add("ok", f"{release.name} targets: "
                                + " ".join(name for name, _ in decl.targets))

@@ -1285,7 +1285,57 @@ alone: it holds for every product that materialises its version twice. The
 socle checks that the files the command names exist, and nothing more — the
 command belongs to the repository, and it runs on the operator's machine.
 
-Both sections are optional and a product that declares neither sees no
+### The checks a tag needs, and the workflow a hand starts
+
+`cut` signs a tag on a commit whose checks passed, and any check satisfied
+it. A lint that starts by itself and ends in a minute therefore let a tag be
+signed on a commit whose matrix, started by hand, had not begun. A product
+names what a tag needs, and what a hand starts, in the same section:
+
+```
+[cut]
+by-hand ci.yml
+require extended (macos-arm64, normal)
+require extended (linux-x86_64, asan)
+```
+
+`require` names one check, repeated for each, exactly as GitHub shows it on
+the commit: the job's name, with its matrix values, or `caller / job` for a
+job of a reusable workflow. It is useful without `by-hand`. `cut` then waits
+until every one has **succeeded** on the release commit, and again on the
+merge commit before the tag. Skipped passes for a check nobody named, and not
+for one named here: a job that runs only when a hand starts it is skipped,
+under the same name, by the pull request. A check that fails stops the wait
+at once, named or not.
+
+The names are read from the commit `cut` is judging, the merge commit for a
+tag, and never from the working tree, which may be older or edited since. A
+`maelys-release.conf` that cannot be read there stops the release: read as
+declaring nothing, it would let a tag be signed on a commit whose required
+checks never ran.
+
+`by-hand` names the file of `.github/workflows` a hand starts, and asks for
+at least one `require`. The plan says the command for each commit on which
+that workflow does not start by itself, and `cut` says it again when the
+commit exists. **`cut` never starts it**: a product that keeps its long jobs
+to a hand keeps them so. A run is given a branch and checks its head; when
+the base has moved past the merge commit, the command first pushes that
+commit to a branch `ci/vX.Y.Z`, which also starts any workflow that runs on
+every push, and `cut` says when it can be deleted. `--timeout` must cover the
+whole run, from the moment `cut` starts waiting; it is thirty minutes by
+default.
+
+A run that failed is run again, `gh run rerun RUN --failed`, and not started a
+second time: the checks of both runs stay on the commit, measured on the
+fleet, and the refused one keeps refusing the tag.
+
+`check` refuses a `by-hand` no hand can start: no such file, no
+`workflow_dispatch`, or an input with no default. It does not know the names
+GitHub will show, so a misspelled `require` is found by the wait, which names
+what did not come and lists what did. A socle older than this one refuses the
+two words, in the product's own CI as well: adopt first, declare after.
+
+These sections are optional and a product that declares none sees no
 change. A declaration the socle cannot honour, a target with no runner and
 no default, is a violation of the release scope: `check` exits 2 and
 `adopt` refuses, so nothing reaches a tag through a file nobody read.

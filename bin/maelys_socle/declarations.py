@@ -160,6 +160,10 @@ class Declarations:
         # What cut runs between writing VERSION and the bump commit, for a
         # product whose version is also materialised somewhere else.
         self.after_version = ""
+        # The workflow a hand starts on the commits cut waits on, and the
+        # checks by name that must have passed there before a tag.
+        self.by_hand = ""
+        self.required_checks: list[str] = []
         # Observation only: where the harnesses are, and who runs them.
         self.fuzz_harnesses = ""
         self.fuzz_runs = "none"
@@ -451,7 +455,7 @@ def parse_release(text: str) -> tuple[list[tuple[str, object]], list[str], list[
     channel.yml job that runs once the release is published. [cut] holds
     'after-version COMMAND', run by cut between writing VERSION and the
     bump commit, for a product that materialises its version somewhere
-    else as well.
+    else as well; its by-hand and require lines are read by cut_checks.
     """
     targets: list[tuple[str, object]] = []
     manifest: list[str] = []
@@ -464,6 +468,7 @@ def parse_release(text: str) -> tuple[list[tuple[str, object]], list[str], list[
     commit_verification = ""
     gate = ""
     after_version = ""
+    checks_named = False
     package: list[str] = []
     checks: list[tuple[str, str, str]] = []
     own_ci = False
@@ -497,8 +502,11 @@ def parse_release(text: str) -> tuple[list[tuple[str, object]], list[str], list[
                              f" at line {number}")
         if section == "cut":
             key, _, command = line.partition(" ")
+            if key in ("by-hand", "require"):
+                checks_named = True
+                continue
             if key != "after-version":
-                raise ValueError(f"[cut] knows after-version, not {key}, at line {number}")
+                raise ValueError(f"[cut] knows after-version, by-hand and require, not {key}, at line {number}")
             if after_version:
                 raise ValueError(f"[cut] holds one after-version, and line {number} is a second")
             if not command.strip():
@@ -677,10 +685,11 @@ def parse_release(text: str) -> tuple[list[tuple[str, object]], list[str], list[
         runner: object = "" if not labels else (labels[0] if len(labels) == 1 else labels)
         targets.append((name, runner))
     if section and not unknown and not targets and not manifest and not channels \
-            and not gate and not after_version and not sbom and not runners and not apart \
+            and not gate and not after_version and not checks_named and not sbom and not runners and not apart \
             and not commit_verification and not package and not checks and not own_ci and not docs_unnamed \
             and not privacy_declared:
         raise ValueError(f"{DECLARATION_FILE} declares no target, archive kind, channel, gate or cut command")
+    cut_checks(text)
     if own_ci and checks:
         raise ValueError("[check] legs run from the ci.yml job that calls the shared CI, and [ci] own says"
                          " this repository calls none: declare one or the other")
@@ -691,6 +700,48 @@ def parse_release(text: str) -> tuple[list[tuple[str, object]], list[str], list[
                              f" ({', '.join(known)})")
     return (targets, manifest, channels, channel_gates, sbom, macos_runner, runners, apart,
             commit_verification, gate, after_version, unknown, package, checks)
+
+
+def cut_checks(text: str) -> tuple[str, list[str]]:
+    """(the workflow started by hand, the checks required) that [cut] declares.
+
+    'by-hand WORKFLOW' names the file of .github/workflows that a hand starts
+    on the commits cut waits on, for a repository whose checks do not start
+    by themselves on both. 'require NAME', one per line, names a check that
+    must have succeeded there, as GitHub shows it: without it any single
+    check satisfies the wait. by-hand asks for one, because another workflow
+    that starts by itself would otherwise end the wait before the hand did.
+    """
+    by_hand = ""
+    required: list[str] = []
+    section = ""
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            section = line
+            continue
+        if section != "[cut]":
+            continue
+        key, _, value = line.partition(" ")
+        value = value.strip()
+        if key == "by-hand":
+            if by_hand:
+                raise ValueError(f"[cut] holds one by-hand, and line {number} is a second")
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml", value):
+                raise ValueError(f"[cut] by-hand names one file of .github/workflows, ci.yml say, at line {number}")
+            by_hand = value
+        elif key == "require":
+            if not value:
+                raise ValueError(f"[cut] require names no check at line {number}")
+            if value in required:
+                raise ValueError(f"[cut] requires {value} twice, at line {number}")
+            required.append(value)
+    if by_hand and not required:
+        raise ValueError(f"[cut] by-hand {by_hand} names no check to wait for: add 'require NAME' for each check"
+                         " that must pass, as GitHub shows it")
+    return by_hand, required
 
 
 def parse_cli_declarations(text: str) -> tuple[list[str], list[str], str]:

@@ -16,14 +16,14 @@ from typing import Callable
 
 from maelys_cli import EXIT_OK, EXIT_VIOLATIONS, Failure, Invocation
 from . import host, reading, socle_origin
-from .constants import DECLARATION_FILE, PROGRAM, UNPUBLISHED
+from .constants import DECLARATION_FILE, FORMER_DECLARATION_FILE, PROGRAM, UNPUBLISHED
 from .context import Context
-from .declarations import Declarations, version_tuple
+from .declarations import Declarations, cut_checks, parse_release, version_tuple
 from .forge import forge
 from .github import (check_runs, cut_repository, default_branch, github_api, tag_deployments)
 from .host import git, run
 from .identity import socle_data
-from .product_workflows import MAY_PATHS, MAY_UNREAD, dispatched, starts_on
+from .product_workflows import MAY_PATHS, MAY_UNREAD, NOT_BY_HAND, dispatched, starts_on
 from .project import names_git_gave, project_of
 from .release_checks import repository_checks, tag_checks
 from .writes import confirm_ref, confirm_tag
@@ -109,8 +109,26 @@ def failed_checks(runs: list) -> list:
     return [run for run in runs if (run.get("conclusion") or "") not in CHECK_PASSED]
 
 
-def await_checks(repository: str, sha: str, timeout: int, poll: int, log) -> list:
-    """Block until SHA has at least one check run and none is still running.
+def unmet_checks(runs: list, required: list[str]) -> list[str]:
+    """The required checks with no success among these runs: absent, skipped or refused.
+
+    Skipped passes elsewhere, because a check nobody named refused nothing.
+    One a product named is there to have run.
+    """
+    return [name for name in required
+            if not any(run.get("name") == name and run.get("conclusion") == "success" for run in runs)]
+
+
+def await_checks(repository: str, sha: str, timeout: int, poll: int, log,
+                 required: "list[str] | None" = None, hand: str = "") -> list:
+    """Block until SHA has at least one check run, none still running, and the required ones passed.
+
+    A refused check ends the wait at once. A required one that has not
+    succeeded does not: a workflow started by hand registers its checks when
+    the hand moves, and the others may have finished long before. `hand` is
+    the command that starts them, said once, and only when one of them has
+    neither succeeded nor begun: a pull request that skipped the job leaves
+    its name on the commit, and the hand is still needed.
 
     A run that fails at startup produces no check at all, and waiting on
     nothing looks exactly like waiting on a queue: when the deadline passes
@@ -126,12 +144,19 @@ def await_checks(repository: str, sha: str, timeout: int, poll: int, log) -> lis
                           "Check 'gh auth status' and the network, then run the command again.")
         seen = runs
         pending = [run for run in runs if (run.get("status") or "") in CHECK_PENDING]
-        if runs and not pending:
+        unmet = unmet_checks(runs, required or [])
+        if hand and set(unmet) - {run.get("name") for run in pending}:
+            print(f"cut      start it by hand now: {hand}", file=log)
+            log.flush()
+        hand = ""
+        if runs and not pending and (failed_checks(runs) or not unmet):
             return runs
         if time.monotonic() >= deadline:
             break
         print(f"note     {sha[:7]}: "
-              + (f"{len(pending)} of {len(runs)} checks still running" if runs else "no check registered yet"),
+              + (f"{len(pending)} of {len(runs)} checks still running" if pending
+                 else f"waiting for {', '.join(unmet)}, which [cut] requires" if runs
+                 else "no check registered yet"),
               file=log)
         log.flush()
         time.sleep(poll)
@@ -144,6 +169,13 @@ def await_checks(repository: str, sha: str, timeout: int, poll: int, log) -> lis
                       f" commit: {others}.",
                       "A tag is pushed only on a commit this repository has checked: give the commit a workflow,"
                       " or read the run that failed to start.")
+    if not pending:
+        raise Failure("PRECONDITION_FAILED",
+                      f"{', '.join(unmet)}, which [cut] requires, did not succeed on {sha[:7]} of {repository} within"
+                      f" {timeout}s; the checks of that commit: "
+                      + ", ".join(f"{run.get('name')} {run.get('conclusion')}" for run in seen) + ".",
+                      "Start the workflow that runs them on that commit, or correct the name in"
+                      f" {DECLARATION_FILE}, then run the command again; nothing has been tagged.")
     raise Failure("PRECONDITION_FAILED",
                   f"The checks of {sha[:7]} in {repository} were still running after {timeout}s: "
                   + ", ".join(f"{run.get('name')} {run.get('status')}" for run in seen
@@ -649,11 +681,53 @@ def one_pull(project: pathlib.Path, repository: str, branch: str) -> dict | None
     return pulls[0] if pulls else None
 
 
-def cut_report(data: dict, runs: list) -> tuple[dict, int]:
+def required_at(decl: Declarations, commit: str) -> list[tuple[str, str]]:
+    """Read [cut] as COMMIT carries it into the declarations, and what a reader must be told of it.
+
+    The tag names a commit, so its own declaration says what it needs: the
+    one of the working tree may be older, on another branch, or edited since.
+    A file that cannot be read stops the release. Read as declaring nothing,
+    it let a tag be signed on a commit whose required checks had never run.
+    """
+    names = git("ls-tree", "--full-tree", "--name-only", commit, "--", DECLARATION_FILE, FORMER_DECLARATION_FILE,
+                cwd=decl.project).splitlines()
+    decl.by_hand, decl.required_checks = "", []
+    if not names:
+        return []
+    name = DECLARATION_FILE if DECLARATION_FILE in names else FORMER_DECLARATION_FILE
+    text = git("show", f"{commit}:{name}", cwd=decl.project)
+    try:
+        unknown = parse_release(text)[11]
+        decl.by_hand, decl.required_checks = cut_checks(text)
+    except ValueError as error:
+        raise Failure("VALIDATION_FAILED", f"{name} cannot be read as {commit[:7]} carries it: {error}.",
+                      "It may name the checks a tag needs, so nothing is tagged without it: correct it on the"
+                      " default branch, or cut with a socle that knows what it declares.") from None
+    return [("note", f"{name}: section {section} is not one this socle knows, and what it declares is not applied")
+            for section in unknown]
+
+
+def unmet_note(unmet: list[str], commit: str, hand: str) -> dict:
+    return {"status": "note", "message": f"{', '.join(unmet)}, which [cut] requires, has not succeeded on {commit[:7]}"
+                                         + (f": start it by hand, {hand}" if hand else "")}
+
+
+def rerun_note(decl: Declarations) -> dict:
+    """A second start does not replace the first: both runs keep their checks on the commit."""
+    return {"status": "note", "message": f"a second start of {decl.by_hand} would leave the refused check on this"
+                                         " commit: run the same one again, 'gh run rerun RUN --failed'"}
+
+
+def cut_report(decl: Declarations, data: dict, runs: list, hand: str = "") -> tuple[dict, int]:
     """What the first stop answers once it has read the checks of its commit."""
     data["checks"] = check_summary(runs)
     failed = failed_checks(runs)
-    data["ready"] = bool(runs) and not failed
+    unmet = unmet_checks(runs, decl.required_checks)
+    data["ready"] = bool(runs) and not failed and not unmet
+    if failed and decl.by_hand:
+        data["gate"].append(rerun_note(decl))
+    elif unmet:
+        data["gate"].append(unmet_note(unmet, data["commit"], hand))
     if not runs:
         data["gate"].append({"status": "note", "message": "no check is registered on this commit yet"})
     data["next"] = (f"merge {data['pullRequest']['url']} on GitHub, then"
@@ -697,7 +771,7 @@ def cut_resume(invocation: Invocation, decl: Declarations, data: dict, log, time
     data["pullRequest"] = {"number": pull["number"], "url": pull["url"], "state": pull["state"]}
     data["commit"] = head
     data["changelog"] = changelog_entry(project, version, at=head)[0]
-    gate = cut_gate(decl, version, signers)
+    gate = required_at(decl, head) + cut_gate(decl, version, signers)
     data["gate"] = [{"status": status, "message": message} for status, message in gate]
     if any(status == "fail" for status, _ in gate):
         return data, EXIT_VIOLATIONS
@@ -705,11 +779,13 @@ def cut_resume(invocation: Invocation, decl: Declarations, data: dict, log, time
     # this is where the replacement is read.
     if not signature_gate(project, data):
         return data, EXIT_VIOLATIONS
+    hand = release_hand(decl, data)
     if invocation.flag("--apply"):
         print(f"cut      waiting for the checks of {head[:7]} in {repository}", file=log)
         log.flush()
-        return cut_report(data, await_checks(repository, head, timeout, poll, log))
-    return cut_report(data, check_runs(repository, head) or [])
+        return cut_report(decl, data, await_checks(repository, head, timeout, poll, log, decl.required_checks, hand),
+                          hand)
+    return cut_report(decl, data, check_runs(repository, head) or [], hand)
 
 
 def moved_pins_named(project: pathlib.Path, entry: str) -> list[tuple[str, str]]:
@@ -743,7 +819,33 @@ def moved_pins_named(project: pathlib.Path, entry: str) -> list[tuple[str, str]]
     return found
 
 
-def release_triggers(decl: Declarations, base: str, branch: str, changed: list[str]) -> list[tuple[str, str]]:
+def started_by_hand(repository: str, workflow: str, ref: str) -> str:
+    return f"gh workflow run {workflow} -R {repository} --ref {ref}"
+
+
+def hand_needed(decl: Declarations, repository: str, events: list, ref: str, span: str) -> str:
+    """The command [cut] by-hand calls for on a commit, or nothing when its workflow starts there by itself.
+
+    SPAN is what the commit brings, whose files a paths filter reads. It is
+    said and never run: starting it is what the product keeps to a hand.
+    """
+    if not decl.by_hand:
+        return ""
+    changed = git("-c", "core.quotepath=on", "diff", "--name-only", span, cwd=decl.project, check=False).splitlines()
+    if any(decl.by_hand in starts_on(decl.project, event, on, changed or ["VERSION"], False)[0]
+           for event, on in events):
+        return ""
+    return started_by_hand(repository, decl.by_hand, ref)
+
+
+def release_hand(decl: Declarations, data: dict) -> str:
+    base, branch = data["base"], data["branch"]
+    return hand_needed(decl, data["repository"], [("pull_request", base), ("push", branch)], branch,
+                       f"origin/{base}...{data['commit']}")
+
+
+def release_triggers(decl: Declarations, repository: str, base: str, branch: str,
+                     changed: list[str]) -> list[tuple[str, str]]:
     """Whether a workflow of the repository starts on the two commits cut waits on.
 
     A product whose CI ran by hand learned it from --apply: the pull request
@@ -758,8 +860,11 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
     cannot follow, or a merge queue, is a note. So is one that a hand can
     start: its run registers its checks on the head of the branch it is
     given, and 0.71.0 refused a product whose merge commit is checked
-    that way.
+    that way. A product that declares it under [cut] by-hand is told the
+    command, and refused only when the file it names cannot be started so.
     """
+    if decl.by_hand and decl.by_hand not in sum(dispatched(decl.project), []):
+        return [("fail", f"[cut] by-hand names {decl.by_hand}, {NOT_BY_HAND}")]
     more = bool(decl.after_version)
     carried = " and ".join(changed)
     reasons = {
@@ -771,14 +876,15 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
         "workflow_dispatch": "a hand can start {it}",
     }
     moments = (("release commit", f"a pull request into {base} or a push of {branch}", "--apply",
-                f"on {branch} once --apply has pushed it",
+                branch, "once --apply has pushed it",
                 [("pull_request", base), ("push", branch)],
                 f"add pull_request with 'branches: [{base}]' to the workflow that checks this repository"),
-               ("merge commit", f"a push to {base}", "cut --tag", f"on {base} once the pull request is merged",
+               ("merge commit", f"a push to {base}", "cut --tag",
+                base, "once the pull request is merged",
                 [("push", base), ("merge_group", base)],
                 f"add push with 'branches: [{base}]' to the workflow that checks this repository"))
     found = []
-    for moment, starts, stage, given, events, fix in moments:
+    for moment, starts, stage, target, when, events, fix in moments:
         sure: list[str] = []
         maybe: dict[str, list[str]] = {}
         for event, ref in events:
@@ -789,6 +895,11 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
             for name, why in possible:
                 if name not in maybe.setdefault(why, []):
                     maybe[why].append(name)
+        if decl.by_hand and decl.by_hand not in sure:
+            found.append(("note", f"{decl.by_hand} is started by hand on the {moment}, as [cut] by-hand declares:"
+                                  f" '{started_by_hand(repository, decl.by_hand, target)}' {when}. {stage} says it"
+                                  " again then, and waits --timeout for its checks"))
+            continue
         by_hand, unread = ([], []) if sure else dispatched(decl.project)
         if by_hand:
             maybe["workflow_dispatch"] = by_hand
@@ -803,8 +914,9 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
                              + reasons[why].format(its="its" if len(names) == 1 else "their",
                                                    it="it" if len(names) == 1 else "them")
                              for why, names in maybe.items())
-            hand = (f" Start by hand the one that checks this repository, {given}, and give --timeout the minutes"
-                    f" its whole run takes, counted from when {stage} starts waiting." if by_hand else "")
+            hand = (f" Start by hand the one that checks this repository, on {target} {when}, and give --timeout the"
+                    f" minutes its whole run takes, counted from when {stage} starts waiting; [cut] by-hand and"
+                    " require name it and its checks." if by_hand else "")
             found.append(("note", f"no workflow surely starts on the {moment} ({starts}), and some may: {said}."
                                   f"{hand} If none does, {stage} waits --timeout for a check and refuses"))
         else:
@@ -812,6 +924,9 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
                                   f" {starts} that carries {carried}, so {stage} would wait --timeout for a"
                                   " check that cannot come, then refuse. A tag is pushed only on a commit this"
                                   f" repository checked: {fix}"))
+    if decl.required_checks:
+        found.append(("ok", "a tag needs these checks to have succeeded, as [cut] requires: "
+                            + ", ".join(decl.required_checks)))
     return found
 
 
@@ -901,8 +1016,10 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
         raise Failure("PRECONDITION_FAILED",
                       f"{base} is {ahead} ahead and {behind} behind origin/{base}.",
                       f"Bring the two together before cutting: the pull request is opened against origin/{base}.")
-    gate = cut_gate(decl, version, signers) + moved_pins_named(project, body) \
-        + release_triggers(decl, base, branch, ["VERSION"] + (["CHANGELOG.md"] if "CHANGELOG.md" in status else []))
+    # The worktree is HEAD here, VERSION and CHANGELOG.md apart.
+    gate = required_at(decl, "HEAD") + cut_gate(decl, version, signers) + moved_pins_named(project, body) \
+        + release_triggers(decl, repository, base, branch,
+                           ["VERSION"] + (["CHANGELOG.md"] if "CHANGELOG.md" in status else []))
     if not invocation.flag("--apply"):
         # Held before the gate decides, because it needs neither a key nor
         # GitHub: an operator who is not the signer reads the plan whose
@@ -1030,7 +1147,11 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
         return data, EXIT_VIOLATIONS
     print(f"cut      waiting for the checks of {data['commit'][:7]} in {repository}", file=log)
     log.flush()
-    return cut_report(data, await_checks(repository, data["commit"], timeout, poll, log))
+    # Again on the commit itself, which [cut] after-version may have written to.
+    required_at(decl, data["commit"])
+    hand = release_hand(decl, data)
+    return cut_report(decl, data, await_checks(repository, data["commit"], timeout, poll, log, decl.required_checks,
+                                               hand), hand)
 
 
 def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout: int, poll: int, signers: pathlib.Path) -> tuple[dict, int]:
@@ -1082,24 +1203,36 @@ def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout
         raise Failure("PRECONDITION_FAILED", f"{merge[:7]} has no dated CHANGELOG entry for {version}.",
                       "Read what was merged; nothing is tagged.")
     data["changelog"] = date
-    gate = tag_checks(project, version, signers)
+    gate = required_at(decl, merge) + tag_checks(project, version, signers)
     if merge != head:
         gate.append(("note", f"origin/{base} has moved past {merge[:7]}: the tag names the commit whose checks"
                              " were read, not the head of the branch"))
     if git("ls-remote", "--tags", "origin", f"refs/tags/{tag}", cwd=project, check=False):
         gate.append(("fail", f"{tag} already exists on origin; a published tag is never moved or recreated"))
     data["gate"] = [{"status": status, "message": message} for status, message in gate]
+    hand = hand_needed(decl, repository, [("push", base)], base, f"{merge}^1..{merge}")
+    aside = f"ci/{tag}"
+    if hand and merge != head:
+        # A run is given a branch and checks its head: on the base it would
+        # check what landed since, and never the commit the tag names.
+        hand = (f"git -C {shlex.quote(str(project))} push origin {merge}:refs/heads/{aside} && "
+                + started_by_hand(repository, decl.by_hand, aside))
     if apply:
         print(f"cut      waiting for the checks of {merge[:7]} in {repository}", file=log)
         log.flush()
-        runs = await_checks(repository, merge, timeout, poll, log)
+        runs = await_checks(repository, merge, timeout, poll, log, decl.required_checks, hand)
     else:
         runs = check_runs(repository, merge) or []
     data["checks"] = check_summary(runs)
     failed = failed_checks(runs)
     if not runs:
         data["gate"].append({"status": "note", "message": f"no check is registered on {merge[:7]} yet"})
-    refused = [message for status, message in gate if status == "fail"] \
+    unmet = unmet_checks(runs, decl.required_checks)
+    if failed and decl.by_hand:
+        data["gate"].append(rerun_note(decl))
+    elif unmet:
+        data["gate"].append(unmet_note(unmet, merge, hand))
+    refused = [message for status, message in gate if status == "fail"] + unmet \
         + [f"{run['name']}: {run.get('conclusion') or run.get('status')}" for run in failed]
     data["ready"] = bool(runs) and not refused
     if not data["ready"]:
@@ -1134,6 +1267,9 @@ def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout
     data["verified"] = bool(((annotated or {}).get("verification") or {}).get("verified"))
     data["next"] = (f"{tag} is published on {merge[:7]}" if data["verified"]
                     else f"{tag} is pushed, and GitHub does not report it verified: check the signing key on GitHub")
+    if decl.by_hand and git("ls-remote", "--heads", "origin", f"refs/heads/{aside}", cwd=project, check=False):
+        data["next"] += (f"; {aside} held its checks and can go: 'git -C {shlex.quote(str(project))} push origin"
+                         f" --delete {aside}'")
     # Looked at once, not watched: a channel's approval appears only after
     # the release workflow finishes, which is hours on some products, and a
     # command that waited would hold a terminal for a decision it must not
