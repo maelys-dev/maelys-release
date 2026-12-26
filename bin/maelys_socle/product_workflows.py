@@ -513,3 +513,32 @@ def starts_on(project: pathlib.Path, event: str, ref: str, changed: list, more: 
         elif more:
             maybe.append((path.name, MAY_PATHS))
     return starting, maybe
+
+
+def dispatched(project: pathlib.Path) -> tuple[list, list]:
+    """(workflows that a hand can start with nothing but a branch, those that may be).
+
+    A run started by hand registers its checks on the head of the branch it
+    was given, so `cut` can wait on them. One that asks for an input it has
+    no default for is left out: it replays a tag or takes a parameter, and
+    is not the one that checks a commit. Inputs written as a flow mapping
+    are not followed: such a workflow may be one, and is said to be unread.
+    """
+    workflows = project / ".github" / "workflows"
+    found, unread = [], []
+    for path in sorted(workflows.glob("*.y*ml")) if workflows.is_dir() else []:
+        events = triggers(path.read_text(encoding="utf-8", errors="replace"))
+        if events is None or "workflow_dispatch" not in events:
+            continue
+        value, below = events["workflow_dispatch"]
+        options, _, read = mapping(below)
+        given, listed_below = options.get("inputs", ("", []))
+        inputs, _, inputs_read = mapping(listed_below)
+        asked = [mapping(lines) for _, lines in inputs.values()]
+        if any(unquoted_word(keys.get("required", ("", []))[0]).lower() == "true" and "default" not in keys
+               for keys, _, _ in asked):
+            continue
+        followed = (read and inputs_read and all(keys_read for _, _, keys_read in asked)
+                    and all(inline in EMPTY for inline in [value, given] + [inline for inline, _ in inputs.values()]))
+        (found if followed else unread).append(path.name)
+    return found, unread

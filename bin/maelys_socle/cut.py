@@ -23,7 +23,7 @@ from .forge import forge
 from .github import (check_runs, cut_repository, default_branch, github_api, tag_deployments)
 from .host import git, run
 from .identity import socle_data
-from .product_workflows import MAY_PATHS, MAY_UNREAD, starts_on
+from .product_workflows import MAY_PATHS, MAY_UNREAD, dispatched, starts_on
 from .project import names_git_gave, project_of
 from .release_checks import repository_checks, tag_checks
 from .writes import confirm_ref, confirm_tag
@@ -755,7 +755,10 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
     rewrites is unknown until it runs. Read from .github/workflows alone: a
     check posted by an application outside them is not seen here, and none
     of the fleet's is. A refusal needs every workflow read: one this reader
-    cannot follow, or a merge queue, is a note.
+    cannot follow, or a merge queue, is a note. So is one that a hand can
+    start: its run registers its checks on the head of the branch it is
+    given, and 0.71.0 refused a product whose merge commit is checked
+    that way.
     """
     more = bool(decl.after_version)
     carried = " and ".join(changed)
@@ -765,15 +768,17 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
         MAY_UNREAD: "{its} `on` is written in a form this reader does not follow",
         "merge_group": f"a merge queue checks what lands on {base} through merge_group, which this reader"
                        " does not follow",
+        "workflow_dispatch": "a hand can start {it}",
     }
     moments = (("release commit", f"a pull request into {base} or a push of {branch}", "--apply",
+                f"on {branch} once --apply has pushed it",
                 [("pull_request", base), ("push", branch)],
                 f"add pull_request with 'branches: [{base}]' to the workflow that checks this repository"),
-               ("merge commit", f"a push to {base}", "cut --tag",
+               ("merge commit", f"a push to {base}", "cut --tag", f"on {base} once the pull request is merged",
                 [("push", base), ("merge_group", base)],
                 f"add push with 'branches: [{base}]' to the workflow that checks this repository"))
     found = []
-    for moment, starts, stage, events, fix in moments:
+    for moment, starts, stage, given, events, fix in moments:
         sure: list[str] = []
         maybe: dict[str, list[str]] = {}
         for event, ref in events:
@@ -784,15 +789,24 @@ def release_triggers(decl: Declarations, base: str, branch: str, changed: list[s
             for name, why in possible:
                 if name not in maybe.setdefault(why, []):
                     maybe[why].append(name)
+        by_hand, unread = ([], []) if sure else dispatched(decl.project)
+        if by_hand:
+            maybe["workflow_dispatch"] = by_hand
+        for name in unread:
+            if name not in maybe.setdefault(MAY_UNREAD, []):
+                maybe[MAY_UNREAD].append(name)
         if sure:
             found.append(("ok", f"{', '.join(sure)} {'starts' if len(sure) == 1 else 'start'} on the {moment}"
                                 f" ({starts})"))
         elif maybe:
             said = "; ".join(f"{', '.join(names)}, because "
-                             + reasons[why].format(its="its" if len(names) == 1 else "their")
+                             + reasons[why].format(its="its" if len(names) == 1 else "their",
+                                                   it="it" if len(names) == 1 else "them")
                              for why, names in maybe.items())
+            hand = (f" Start by hand the one that checks this repository, {given}, and give --timeout the minutes"
+                    f" its whole run takes, counted from when {stage} starts waiting." if by_hand else "")
             found.append(("note", f"no workflow surely starts on the {moment} ({starts}), and some may: {said}."
-                                  f" If none does, {stage} waits --timeout for a check and refuses"))
+                                  f"{hand} If none does, {stage} waits --timeout for a check and refuses"))
         else:
             found.append(("fail", f"no workflow of .github/workflows starts on the {moment}: none runs on"
                                   f" {starts} that carries {carried}, so {stage} would wait --timeout for a"
