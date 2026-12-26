@@ -62,12 +62,19 @@ class ConformanceTest(unittest.TestCase):
         failed = [f"{check['name']} ({check['detail']})" for check in report["checks"] if check["passed"] is False]
         self.assertEqual(failed, [], "\n".join(failed))
         # And a skip is only ever a tool this machine lacks, or one of these
-        # two, read here once (kit of 2.17.0): the socle has no family of
+        # four, read here once. Kit of 2.17.0: the socle has no family of
         # commands and declares no example, both optional in the contract.
+        # Kit of 2.23.0: it adds no global option of its own, and the kit
+        # does not run a product's commands to provoke the refusals no
+        # built-in can; maelys-cli proves those codes itself.
         # Anything else the kit declines to judge is something to read, not
         # to wave through.
         absent = {"help of a family (no command of several segments has a prefix that is not itself a command)",
-                  "help COMMAND_ID shows the examples (no command declares examples)"}
+                  "help COMMAND_ID shows the examples (no command declares examples)",
+                  "a global option of the program's own then --help (globalOptions has none beyond the trunk to write"
+                  " without a value)",
+                  "REQUIRED_OPTION, ALL_OR_NONE, AT_MOST_ONE, EXACTLY_ONE, VALUE_RANGE (no built-in command declares"
+                  " what would refuse them; a product's own commands are not run)"}
         skipped = [f"{check['name']} ({check['detail']})" for check in report["checks"] if check["passed"] is None]
         self.assertEqual([entry for entry in skipped if "is not installed" not in entry and entry not in absent], [],
                          "\n".join(skipped))

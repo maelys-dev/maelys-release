@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Built on maelys-cli v0.16.0 and agent-cli-spec v2.23.0** (from v0.12.3
+  and v2.21.0). **An option in front of the command no longer names a
+  command**: `maelys-release --format json check DIR` ran `check` and is now
+  refused with `INVALID_COMMAND`; write `maelys-release check DIR --format
+  json`. Global options followed by `--help` or `--version` still answer. An
+  empty line is the help, exit 0, where it was a refusal. A refusal of the
+  line says its cause in `error.issues`: one entry, with a reserved code and
+  the option or operand at fault. An option in front aside, `error.code`,
+  `message` and `hint` do not change. The completion scripts change:
+  `maelys-release completion install SHELL --apply` refreshes an installed
+  one. The catalog is the same, and `docs/cli.md` and
+  `docs/cli-contract.json` are regenerated without a difference; the kit of
+  2.23.0 passes.
+- **Impact.** [asks: nothing] [writes: nothing] Nothing in what the socle
+  installs or generates puts an option first. A script of your own that does
+  moves it after the command, which every earlier version accepts too.
+
 ## 0.72.0 — 2026-12-26
 
 - **A product may name the checks a tag needs, and the workflow a hand

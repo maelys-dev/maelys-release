@@ -26,7 +26,7 @@ class CompletionInstallTest(unittest.TestCase):
                     "XDG_CONFIG_HOME": str(self.config)}
 
     def run_cli(self, *args: str, status: int = 0) -> subprocess.CompletedProcess:
-        result = subprocess.run([str(CLI), "--non-interactive", *args], env=self.env,
+        result = subprocess.run([str(CLI), *args], env=self.env,
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, status, result.stderr)
         return result
