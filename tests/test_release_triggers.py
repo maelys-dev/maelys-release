@@ -37,9 +37,11 @@ class TriggersTest(unittest.TestCase):
     def write(self, text: str, name: str = "ci.yml") -> None:
         (self.dir / ".github" / "workflows" / name).write_text(text, encoding="utf-8")
 
-    def verdicts(self, after_version: str = "", changed: tuple = ("VERSION",)) -> list:
-        decl = types.SimpleNamespace(project=self.dir, after_version=after_version)
-        return PACKAGE.cut.release_triggers(decl, "main", "release/v1.3.0", list(changed))
+    def verdicts(self, after_version: str = "", changed: tuple = ("VERSION",), by_hand: str = "",
+                 required: tuple = ()) -> list:
+        decl = types.SimpleNamespace(project=self.dir, after_version=after_version, by_hand=by_hand,
+                                     required_checks=list(required))
+        return PACKAGE.cut.release_triggers(decl, "o/r", "main", "release/v1.3.0", list(changed))
 
     def statuses(self, after_version: str = "", changed: tuple = ("VERSION",)) -> list:
         return [status for status, _ in self.verdicts(after_version, changed)]

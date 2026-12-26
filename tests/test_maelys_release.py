@@ -2588,14 +2588,15 @@ class CutTest(unittest.TestCase):
     def test_a_check_that_skipped_is_not_a_refusal_and_no_check_is_not_a_pass(self) -> None:
         data = {"project": "/p", "version": "1.3.0", "branch": "release/v1.3.0", "gate": [],
                 "pullRequest": {"number": 1, "url": "https://example.invalid/1", "state": "OPEN"}}
+        decl = PACKAGE.declarations.Declarations(self.dir, "p", "custom")
         green = [{"name": "check", "status": "completed", "conclusion": "success"},
                  {"name": "package", "status": "completed", "conclusion": "skipped"},
                  {"name": "lint", "status": "completed", "conclusion": "neutral"}]
-        self.assertEqual(PACKAGE.cut.cut_report(dict(data, gate=[]), green)[1], maelys_cli.EXIT_OK)
+        self.assertEqual(PACKAGE.cut.cut_report(decl, dict(data, gate=[]), green)[1], maelys_cli.EXIT_OK)
         red = green + [{"name": "fuzz", "status": "completed", "conclusion": "cancelled"}]
-        self.assertEqual(PACKAGE.cut.cut_report(dict(data, gate=[]), red)[1], maelys_cli.EXIT_VIOLATIONS)
+        self.assertEqual(PACKAGE.cut.cut_report(decl, dict(data, gate=[]), red)[1], maelys_cli.EXIT_VIOLATIONS)
         # A commit with no check at all has not passed: it has not been read.
-        empty, code = PACKAGE.cut.cut_report(dict(data, gate=[]), [])
+        empty, code = PACKAGE.cut.cut_report(decl, dict(data, gate=[]), [])
         self.assertEqual(code, maelys_cli.EXIT_VIOLATIONS)
         self.assertFalse(empty["ready"])
         self.assertIn("no check is registered", empty["gate"][0]["message"])

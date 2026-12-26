@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **A product may name the checks a tag needs, and the workflow a hand
+  starts.** Any single check satisfied the wait of `cut`: one that starts by
+  itself and ends in a minute let a tag be signed while a matrix started by
+  hand had not begun. `[cut]` of `maelys-release.conf` now takes `require
+  NAME`, one per check, as GitHub shows it, and `by-hand WORKFLOW`. `cut`
+  waits until each named check has succeeded, skipped not being enough, on
+  the release commit and on the merge commit; the plan gives the command
+  that starts the workflow on each commit that needs it, `cut` repeats it
+  when the commit exists, and a wait that ends without them names what is
+  missing. The names are read from the commit itself, never from the working
+  tree. `cut` starts nothing itself. `check` refuses a `by-hand` that no
+  hand can start.
+- **Impact.** [asks: nothing] [writes: nothing] A product that declares
+  neither sees no change, except that `cut` now refuses a
+  `maelys-release.conf` it cannot read, which it used to ignore. One that wants them adopts this version first: an
+  older socle refuses the two words, in the product's own CI as well.
 - **`cut` no longer refuses a repository whose checks are started by hand.**
   0.71.0 refused a release when no workflow starts by itself on the release
   commit or on the merge commit. A run started by hand registers its checks
