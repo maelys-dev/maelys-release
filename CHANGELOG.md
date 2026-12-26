@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.71.0 — 2026-12-26
 
 - **The plan of `cut` says whether a workflow starts on the commits it
   waits on.** A product whose CI ran by hand learned it from `--apply`: the
