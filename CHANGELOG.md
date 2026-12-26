@@ -18,6 +18,9 @@
   neither sees no change, except that `cut` now refuses a
   `maelys-release.conf` it cannot read, which it used to ignore. One that wants them adopts this version first: an
   older socle refuses the two words, in the product's own CI as well.
+
+## 0.71.1 — 2026-12-26
+
 - **`cut` no longer refuses a repository whose checks are started by hand.**
   0.71.0 refused a release when no workflow starts by itself on the release
   commit or on the merge commit. A run started by hand registers its checks
