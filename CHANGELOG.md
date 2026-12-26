@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.71.1 — 2026-12-26
 
 - **`cut` no longer refuses a repository whose checks are started by hand.**
   0.71.0 refused a release when no workflow starts by itself on the release
