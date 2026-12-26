@@ -186,8 +186,8 @@ _FRAMEWORK_TRANSLATIONS = {
             "Sa sortie suit le protocole %s : --format et les autres options de rendu ne s'appliquent pas.",
         'Its output is its own: --format and the other rendering options do not apply.':
             "Sa sortie lui est propre : --format et les autres options de rendu ne s'appliquent pas.",
-        'A line that names no command runs this one: an empty line, or one that starts with an option other than --help and --version. Its operands come after --:':
-            'Une ligne qui ne nomme aucune commande lance celle-ci : une ligne vide, ou une ligne qui commence par une option autre que --help et --version. Ses opérandes viennent après -- :',
+        'A line that names no command runs this one: an empty line, or one that starts with an option, unless --help or --version comes first or after global options only. Its operands come after --:':
+            'Une ligne qui ne nomme aucune commande lance celle-ci : une ligne vide, ou une ligne qui commence par une option, sauf si --help ou --version vient en tête ou après des options globales seulement. Ses opérandes viennent après -- :',
         'Optional.':
             'Facultatif.',
         "Run '%s --help' for --format, --json, --compact, --non-interactive, --color and the others.":
@@ -202,8 +202,8 @@ _FRAMEWORK_TRANSLATIONS = {
             'une commande, ses options et ses exemples',
         'the commands of one family':
             "les commandes d'une famille",
-        "%s [options] runs '%s', as %s %s [options] does: the options in front, other than --help and --version, are its.":
-            "%s [options] lance '%s', comme %s %s [options] : les options placées devant, autres que --help et --version, sont les siennes.",
+        "%s [options] runs '%s', as %s %s [options] does: the options in front are its, unless --help or --version comes first or after global options only.":
+            "%s [options] lance '%s', comme %s %s [options] : les options placées devant sont les siennes, sauf si --help ou --version vient en tête ou après des options globales seulement.",
         'Also:':
             'Aussi :',
         "'%s help COMMAND' says why.":
@@ -604,8 +604,6 @@ _FRAMEWORK_TRANSLATIONS = {
             "Identifiant de commande inconnu : '%s'.",
         'Run describe --summary to list the command identifiers.':
             'Lancez describe --summary pour lister les identifiants de commande.',
-        'No command given.':
-            'Aucune commande donnée.',
         "Run '%s help' or 'describe --summary'.":
             "Lancez '%s help' ou 'describe --summary'.",
         "Unknown command '%s'.":
@@ -746,8 +744,8 @@ _FRAMEWORK_TRANSLATIONS = {
             'VOIR AUSSI',
         "%s %s, a program of the agent-cli/v2 contract: '%s help' shows the help, '%s describe --format json' the catalog this page is rendered from.":
             "%s %s, un programme du contrat agent-cli/v2 : '%s help' en montre l'aide, '%s describe --format json' le catalogue d'où cette page est rendue.",
-        "%s [options] runs '%s', as %s %s [options] does: the options in front, other than --help and --version, are its, and its operands come after --.":
-            "%s [options] lance '%s', comme %s %s [options] : les options placées devant, autres que --help et --version, sont les siennes, et ses opérandes viennent après --.",
+        "%s [options] runs '%s', as %s %s [options] does: the options in front are its, unless --help or --version comes first or after global options only, and its operands come after --.":
+            "%s [options] lance '%s', comme %s %s [options] : les options placées devant sont les siennes, sauf si --help ou --version vient en tête ou après des options globales seulement, et ses opérandes viennent après --.",
         'Not available in this build: %s':
             'Indisponible dans cette compilation : %s',
         'Command completed.':
@@ -781,13 +779,13 @@ _FRAMEWORK_TRANSLATIONS = {
 # END translations
 
 
-# ---- the language of human text (C: src/language.c) -------------------------------
+# ---- the language of human text (C: c/src/language.c) -------------------------------
 #
 # A request is a language tag of the form agent-cli/v2 section 5 writes, language[-Script][-REGION], compared
 # without regard to case. A locale (LC_ALL, LC_MESSAGES, LANG) is converted by its own rule, language[_territory][.codeset]
 # [@modifier] giving language-territory; C, POSIX and C.* give the canonical language. The language a
 # request resolves to is the Lookup of RFC 4647 section 3.4. Nothing reads the locales installed on the
-# machine: the syntax is the RFCs', the same everywhere. tests/languages.tsv holds C and Python to the
+# machine: the syntax is the RFCs', the same everywhere. c/tests/languages.tsv holds C and Python to the
 # same answers.
 _ASCII_ALPHA = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 _ASCII_DIGIT = frozenset("0123456789")
@@ -930,13 +928,13 @@ def _translation_text_is_safe(text: Any) -> bool:
 
 
 # argument.pattern is written in a subset that ECMA-262 (u flag) and POSIX ERE
-# read the same way (agent-cli/v2, section 3). C reads and matches it itself (src/pattern.c), and so does this
+# read the same way (agent-cli/v2, section 3). C reads and matches it itself (c/src/pattern.c), and so does this
 # module, with the same reader and the same program: a pattern is refused here
 # exactly where C refuses it, and a value is searched by a Thompson simulation
 # of the program, never by `re`, whose backtracking takes exponential time on
 # a pattern the subset admits, (a+)+b against aaa...c. The work is
 # O((len(value) + 1) x states) and the memory O(states), as in C.
-# tests/patterns.tsv holds the two readers to the same answers, refusals
+# c/tests/patterns.tsv holds the two readers to the same answers, refusals
 # included: their family and the byte where reading stopped.
 _PATTERN_METACHARACTERS = "\\^$.[]()*+?{}|"
 REGEX_MAX_BOUND = 255           # n of {m,n}: a rule of syntax (C: MAELYS_CLI_REGEX_MAX_BOUND)
@@ -966,7 +964,7 @@ class RegexError(ValueError):
         self.message = message
         self.offset = offset
 
-# The program, as src/pattern.c emits it.
+# The program, as c/src/pattern.c emits it.
 _OP_CHAR, _OP_ANY, _OP_CLASS, _OP_SPLIT, _OP_JMP, _OP_BOL, _OP_EOL, _OP_MATCH = range(8)
 
 
@@ -1162,7 +1160,7 @@ def _pattern_size(node: tuple) -> int:
 
 @functools.lru_cache(maxsize=256)
 def _pattern_program(pattern: str) -> tuple:
-    """The program of a pattern the subset admits, as src/pattern.c emits it: three
+    """The program of a pattern the subset admits, as c/src/pattern.c emits it: three
     tuples, the operation, its first and its second argument (a class keeps its mask
     and whether it is negated)."""
     tree = _pattern_tree(pattern)
@@ -1273,7 +1271,7 @@ def _str_characters(text: str) -> Iterator:
 
 
 def _pattern_run(program: tuple, characters: Iterator, empty: bool, work: Optional[list] = None) -> bool:
-    """A Thompson simulation of a pattern's program over a value's characters, as src/pattern.c
+    """A Thompson simulation of a pattern's program over a value's characters, as c/src/pattern.c
     runs it: O((len + 1) x states) in time, O(states) in memory. `work`, when a list, receives the
     positions popped and threads tried, which C counts alike."""
     ops, xs, ys = program
@@ -1420,11 +1418,16 @@ def failure(code: str, template: str, *arguments: Any, hint: str = "", issues: O
     return made
 
 
-def _fail(code: str, template: str, *arguments: Any, hint: str = "", hint_arguments: tuple = ()) -> Failure:
+def _fail(code: str, template: str, *arguments: Any, hint: str = "", hint_arguments: tuple = (),
+          issue: Optional[tuple] = None) -> Failure:
     """The framework's own failure(): its hint may be a template too, "Use '%s'." with the usage, which a
-    table translates before the usage is put back."""
+    table translates before the usage is put back. `issue`, (code, path), is what a refusal of the line
+    names (agent-cli/v2 2.23.0, section 8, "What a refusal names"): the one entry of error.issues, with
+    the canonical message (C: maelys_cli_error_issue)."""
     made = failure(code, template, *arguments, hint=_format_template(hint, hint_arguments)[0] if hint_arguments
                    else hint)
+    if issue is not None:
+        made.issues = [{"code": issue[0], "message": made.message, "path": issue[1]}]
     if hint_arguments:
         made._hint_template, made._hint_arguments = hint, _format_template(hint, hint_arguments)[1]
     return made
@@ -1647,7 +1650,7 @@ def _command(identifier: str, pattern: str, purpose: str, handler: Optional[Hand
             piece = item["name"] + ("..." if item["variadic"] else "")
             synopsis += " " + (piece if item["required"] else f"[{piece}]")
         # The required options first, then the optional ones, each spelled
-        # as put_option() does in C (src/catalog.c).
+        # as put_option() does in C (c/src/catalog.c).
         for item in sorted(options, key=lambda item: not item["required"]):
             if item.get("hidden"):
                 continue
@@ -1818,6 +1821,25 @@ GLOBAL_OPTIONS = [
     option("--lang", "Language of the human text.", argument("TAG", "string", pattern=LANGUAGE_TAG_PATTERN)),
     flag("--help", "Show the help of the selected command."),
 ]
+
+
+def _leading_globals(argv: list) -> int:
+    """The index of the first word that is neither a global option nor the value it takes, as
+    maelys_cli_leading_globals does: --help is no global option here, being the word that selects the help."""
+    index = 0
+    while index < len(argv) and argv[index].startswith("--") and len(argv[index]) > 2:
+        name, separator, _ = argv[index].partition("=")
+        definition = next((item for item in GLOBAL_OPTIONS if item["long"] == name), None)
+        if definition is None or name == "--help":
+            break
+        if "argument" in definition and not separator:
+            if index + 1 >= len(argv):
+                break
+            index += 1
+        index += 1
+    return index
+
+
 INVARIANTS = [
     "usage and agent discovery share one catalog",
     "transactional commands plan by default and require --apply",
@@ -1831,7 +1853,7 @@ INVARIANTS = [
 
 # ---- help layout ----------------------------------------------------------------------
 # The help is read by a person, in a terminal: it fits the width, puts a description beside a short
-# label and below a long one, and breaks a line between words. This is the layout of src/app.c
+# label and below a long one, and breaks a line between words. This is the layout of c/src/app.c
 # (help_wrap, help_entry), with the same widths and the same table of character widths.
 HELP_WIDTH = 80
 HELP_WIDTH_MINIMUM = 60
@@ -1967,7 +1989,7 @@ def help_width(fmt: str = "text") -> int:
 # ---- completion scripts ---------------------------------------------------------------
 # A static script carries the candidates of the catalog it was generated from and launches no process
 # at a Tab (agent-cli/v2 2.7, section 6): a Python program pays its interpreter at every launch, which a
-# completion feels. Each of the three is builtin_complete of src/app.c, and _complete below, written in
+# completion feels. Each of the three is builtin_complete of c/src/app.c, and _complete below, written in
 # its shell over one table of rows, `|`-separated:
 #   C|INDEX|PATTERN WORDS|ID|KIND    one shown, available command, in catalog order; KIND is c, s for a
 #                                    stream (no shared option) or d for a delegate (__complete is called)
@@ -2020,6 +2042,23 @@ _@ID@_complete() {
         best=$idx; len=$k; bid=$id; bkind=$kind
     done
     if [[ -z $best ]]; then
+        if [[ $cur == -* ]]; then
+            found=1
+            for (( i = 0; i < n; i++ )); do
+                word=${prev[i]}; name=${word%%=*}; flags=
+                [[ $word == --?* && $name != --help ]] || { found=; break; }
+                for row in "${_@ID@_rows[@]}"; do
+                    case $row in "O|g|$name|"*) flags=${row#"O|g|$name|"}; flags=${flags%%|*}; break ;; esac
+                done
+                [[ -n $flags ]] || { found=; break; }
+                if [[ $flags == *a* && $word != *=* ]]; then
+                    (( i + 1 < n )) || { found=; break; }
+                    i=$(( i + 1 ))
+                fi
+            done
+            [[ -n $found ]] && out[${#out[@]}]=--version
+            found=
+        fi
         for row in "${_@ID@_rows[@]}"; do
             case $row in 'C|'*) ;; *) continue ;; esac
             rest=${row#*|}; rest=${rest#*|}; pat=${rest%%|*}
@@ -2100,6 +2139,16 @@ _@ID@_complete() {
             fi
         fi
     fi
+    if [[ -n $best && $bkind != d ]]; then
+        for row in "${_@ID@_rows[@]}"; do
+            case $row in 'C|'*) ;; *) continue ;; esac
+            rest=${row#*|}; rest=${rest#*|}; pat=${rest%%|*}
+            pw=($pat)
+            (( ${#pw[@]} > n )) || continue
+            for (( i = 0; i < n; i++ )); do [[ ${prev[i]} == "${pw[i]}" ]] || continue 2; done
+            out[${#out[@]}]=${pw[n]}
+        done
+    fi
     for (( i = 0; i < ${#out[@]}; i++ )); do
         word=${out[i]}
         [[ $word == "$cur"* ]] || continue
@@ -2135,6 +2184,25 @@ _@ID@_complete() {
         best=${f[2]}; len=$k; bid=${f[4]}; bkind=${f[5]}
     done
     if [[ -z $best ]]; then
+        if [[ $cur == -* ]]; then
+            found=1
+            for (( i = 1; i <= n; i++ )); do
+                word=${prev[i]}; name=${word%%=*}; keep=()
+                [[ $word == --?* && $name != --help ]] || { found=; break; }
+                for row in "${_@ID@_rows[@]}"; do
+                    [[ $row == "O|g|$name|"* ]] || continue
+                    f=("${(@s:|:)row}"); keep=("${f[4]}"); break
+                done
+                (( ${#keep} )) || { found=; break; }
+                if [[ ${keep[1]} == *a* && $word != *=* ]]; then
+                    (( i < n )) || { found=; break; }
+                    i=$(( i + 1 ))
+                fi
+            done
+            [[ -n $found ]] && out+=(--version)
+            found=
+            keep=()
+        fi
         for row in "${_@ID@_rows[@]}"; do
             [[ $row == 'C|'* ]] || continue
             f=("${(@s:|:)row}"); pw=(${=f[3]})
@@ -2215,6 +2283,15 @@ _@ID@_complete() {
             fi
         fi
     fi
+    if [[ -n $best && $bkind != d ]]; then
+        for row in "${_@ID@_rows[@]}"; do
+            [[ $row == 'C|'* ]] || continue
+            f=("${(@s:|:)row}"); pw=(${=f[3]})
+            (( ${#pw} > n )) || continue
+            for (( i = 1; i <= n; i++ )); do [[ ${prev[i]} == "${pw[i]}" ]] || continue 2; done
+            out+=("${pw[n+1]}")
+        done
+    fi
     for word in "${out[@]}"; do
         [[ -n $word && $word == "$cur"* ]] || continue
         (( ${keep[(Ie)$word]} )) && continue
@@ -2267,6 +2344,37 @@ function __@ID@_complete
         set bkind $f[5]
     end
     if test -z "$best"
+        if string match -q -- '-*' "$cur"
+            set -l ok 1
+            set -l i 1
+            while test $i -le $n
+                set -l word $prev[$i]
+                set -l name (string split -m1 -- '=' $word)[1]
+                set -l flags ''
+                if string match -q -r -- '^--.' $word; and test "x$name" != "x--help"
+                    for row in $__@ID@_rows
+                        set -l f (string split -- '|' $row)
+                        if test "x$f[1]" = xO -a "x$f[2]" = xg -a "x$f[3]" = "x$name"
+                            set flags "$f[4]"
+                            break
+                        end
+                    end
+                end
+                if test -z "$flags"
+                    set ok 0
+                    break
+                end
+                if string match -q -- '*a*' $flags; and not string match -q -- '*=*' $word
+                    if test $i -ge $n
+                        set ok 0
+                        break
+                    end
+                    set i (math $i + 1)
+                end
+                set i (math $i + 1)
+            end
+            test $ok -eq 1; and set -a out --version
+        end
         for row in $__@ID@_rows
             string match -q -- 'C|*' $row; or continue
             set -l f (string split -- '|' $row)
@@ -2392,6 +2500,21 @@ function __@ID@_complete
             end
         end
     end
+    if test -n "$best"; and test "$bkind" != d
+        for row in $__@ID@_rows
+            string match -q -- 'C|*' $row; or continue
+            set -l f (string split -- '|' $row)
+            set -l pw (string split -- ' ' $f[3])
+            test (count $pw) -gt $n; or continue
+            set -l same 1
+            set -l i 1
+            while test $i -le $n
+                test "x$prev[$i]" = "x$pw[$i]"; or set same 0
+                set i (math $i + 1)
+            end
+            test $same -eq 1; and set -a out $pw[(math $n + 1)]
+        end
+    end
     set -l keep
     set -l width (string length -- "$cur")
     for word in $out
@@ -2418,9 +2541,9 @@ def parse_value(kind: str, text: str, spec: dict, where: str, usage: str) -> Any
     # an operand, and what the value takes is written in the template, its own arguments put in.
     subject, name = ("Option %s", where[len("Option "):]) if where.startswith("Option ") else ("%s", where)
 
-    def refuse(what: str, *arguments: Any) -> Failure:
+    def refuse(what: str, *arguments: Any, cause: str = "VALUE_KIND") -> Failure:
         return _fail("VALIDATION_FAILED", f"{subject} takes {what}, not '%s'.", name, *arguments, text,
-                     hint="Use '%s'.", hint_arguments=(usage,))
+                     hint="Use '%s'.", hint_arguments=(usage,), issue=(cause, name))
     if kind == "boolean":
         if text not in ("true", "false"):
             raise refuse("true or false")
@@ -2430,7 +2553,7 @@ def parse_value(kind: str, text: str, spec: dict, where: str, usage: str) -> Any
         # common subset of ECMA-262 and POSIX ERE and read by _pattern_check;
         # search semantics, as ERE.
         if "pattern" in spec and not _pattern_search(spec["pattern"], text):
-            raise refuse("a value matching %s", spec["pattern"])
+            raise refuse("a value matching %s", spec["pattern"], cause="VALUE_PATTERN")
         return text
     # Digits are the ten ASCII ones: `\d` also reads the digits of other
     # scripts, which C refuses. And a number is one C holds in 64 bits.
@@ -2454,7 +2577,7 @@ def parse_value(kind: str, text: str, spec: dict, where: str, usage: str) -> Any
         if not text:
             raise refuse("a non-empty path")
         if "pattern" in spec and not _pattern_search(spec["pattern"], text):
-            raise refuse("a value matching %s", spec["pattern"])
+            raise refuse("a value matching %s", spec["pattern"], cause="VALUE_PATTERN")
         return text
     elif kind == "absolute-path":
         if not text.startswith("/"):
@@ -2462,7 +2585,7 @@ def parse_value(kind: str, text: str, spec: dict, where: str, usage: str) -> Any
         return text
     elif kind == "choice":
         if text not in spec.get("choices", []):
-            raise refuse("%s", ", ".join(spec.get("choices", [])))
+            raise refuse("%s", ", ".join(spec.get("choices", [])), cause="VALUE_CHOICE")
         return text
     elif kind == "hex":
         # The width is `digits`, one or two, as the C parser reads it.
@@ -2488,7 +2611,7 @@ def parse_value(kind: str, text: str, spec: dict, where: str, usage: str) -> Any
     if ("minimum" in spec and value < spec["minimum"]) or ("maximum" in spec and value > spec["maximum"]):
         raise _fail("VALIDATION_FAILED", f"{subject} must be between %s and %s, not %s.", name,
                     spec.get("minimum", "-inf"), spec.get("maximum", "+inf"), text, hint="Use '%s'.",
-                    hint_arguments=(usage,))
+                    hint_arguments=(usage,), issue=("VALUE_RANGE", name))
     return value
 
 
@@ -2501,7 +2624,7 @@ def _parse_flag(value: Optional[str], name: str, usage: str) -> bool:
     if value in ("false", "no", "off", "0"):
         return False
     raise _fail("VALIDATION_FAILED", "Option %s takes true, false, yes, no, on, off, 1 or 0, not '%s'.", name, value,
-                hint="Use '%s'.", hint_arguments=(usage,))
+                hint="Use '%s'.", hint_arguments=(usage,), issue=("VALUE_KIND", name))
 
 
 # ---- files -----------------------------------------------------------------------
@@ -2575,7 +2698,7 @@ def _judge(status: os.stat_result, requirements: int) -> Optional["tuple[int, st
 def _judge_resolved_directory(path: str, status: os.stat_result) -> Optional["tuple[int, str]"]:
     """The directory that holds the file once symbolic links are resolved must be
     owned by root or the caller, closed to group and world, and still hold that
-    very object (judge_resolved_directory of src/files.c). It answers who may
+    very object (judge_resolved_directory of c/src/files.c). It answers who may
     replace a file, which its own modes do not, and is what makes following a
     link worth as much as refusing one."""
     resolved = os.path.realpath(path)
@@ -2985,7 +3108,7 @@ class Program:
         self.static_completion = static_completion
         self.guide_line = guide or product
         self.text = dict(text or {})
-        # The built-ins are declared word for word as src/app.c declares them -- purposes, operands,
+        # The built-ins are declared word for word as c/src/app.c declares them -- purposes, operands,
         # options and schemas -- so that describe says the same of them in C and in Python.
         self.catalog = [
             read("help", "help", "Show the help of the program, of one command or of one family.", self._help,
@@ -3033,7 +3156,7 @@ class Program:
             if command["id"] in seen or any(command["id"] == built["id"] for built in self.catalog):
                 raise ValueError(f"duplicate command identifier {command['id']!r}")
             # A pattern outside the common subset is refused here, as C refuses
-            # it at startup (src/pattern.c): the two read one motif.
+            # it at startup (c/src/pattern.c): the two read one motif.
             for item in command["options"]:
                 pattern = item.get("argument", {}).get("pattern")
                 if pattern is not None:
@@ -3405,8 +3528,9 @@ class Program:
                 for item in command["examples"])
         if self.default_command == command["id"]:
             text += f"\n{tr('DEFAULT COMMAND')}\n" + _help_paragraph(tr(
-                "A line that names no command runs this one: an empty line, or one that starts with an option "
-                "other than --help and --version. Its operands come after --:"), width) \
+                "A line that names no command runs this one: an empty line, or one that starts with an option, "
+                "unless --help or --version comes first or after global options only. Its operands come after "
+                "--:"), width) \
                 + self._default_forms(" ".join(command["pattern"]))
         if command["operands"]:
             column = max([display_width(item["name"]) for item in command["operands"]
@@ -3470,8 +3594,9 @@ class Program:
         if default is not None:
             pattern = " ".join(default["pattern"])
             text += "\n" + _help_paragraph(self._trf(
-                "%s [options] runs '%s', as %s %s [options] does: the options in front, other than --help and "
-                "--version, are its.", self.program, pattern, self.program, pattern), width)
+                "%s [options] runs '%s', as %s %s [options] does: the options in front are its, unless --help or "
+                "--version comes first or after global options only.", self.program, pattern, self.program,
+                pattern), width)
         visible = [(index, command) for index, command in enumerate(self.catalog) if not command["hidden"]]
         own = [command for index, command in visible if index >= self._builtin_count and command["unavailable"] is None]
         built_in = [command for index, command in visible if index < self._builtin_count]
@@ -3645,7 +3770,7 @@ class Program:
     def _dynamic_script(self, shell: str) -> str:
         """The script that calls __complete at every completion."""
         # The three scripts are renderings of __complete (agent-cli/v2, section 6): they offer its words
-        # and no others, and fall back to the shell's file completion when it returns none. src/app.c
+        # and no others, and fall back to the shell's file completion when it returns none. c/src/app.c
         # prints the same text, where each line is explained; a line that differs is a defect.
         program = self.program
         function = "_" + re.sub(r"[^A-Za-z0-9]", "_", program) + "_complete"
@@ -3701,7 +3826,7 @@ class Program:
 
     def _complete(self, invocation: Invocation) -> "tuple[dict, int]":
         # The oracle of the completion scripts (agent-cli/v2, section 6). It follows builtin_complete of
-        # src/app.c step by step and returns the same words in the same order: a difference is a defect.
+        # c/src/app.c step by step and returns the same words in the same order: a difference is a defect.
         words = list(invocation.raw_operands)
         current = words[-1] if words else ""
         previous = words[:-1]
@@ -3718,6 +3843,9 @@ class Program:
                 and previous[0] not in ("--help", "--version"):
             command, consumed = default, 0
         candidates: list = []
+        # At the root, before any word but global options, none included, the line is still the program's: a
+        # word that starts with a dash may be --version, as the line would read it (agent-cli/v2 2.22.0, section 6).
+        leading = ["--version"] if current.startswith("-") and _leading_globals(previous) == len(previous) else []
         if command is None:
             # The next pattern word of every command that starts with the words given so far.
             candidates = [other["pattern"][len(previous)] for other in shown
@@ -3756,7 +3884,12 @@ class Program:
                 operands = command["operands"]
                 if position < len(operands) or operands[-1]["variadic"]:
                     candidates = self._value_candidates(operands[min(position, len(operands) - 1)])
-        matching = [word for word in dict.fromkeys(candidates) if word.startswith(current)]
+        # A callable parent does not hide the next words of longer patterns.
+        # Operand choices stay first; the final pass also removes shared words.
+        if command is not None and not command["external"]:
+            candidates.extend(other["pattern"][len(previous)] for other in shown
+                              if len(other["pattern"]) > len(previous) and other["pattern"][:len(previous)] == previous)
+        matching = [word for word in dict.fromkeys(leading + candidates) if word.startswith(current)]
         return {"count": len(matching), "records": [{"word": word} for word in matching]}, EXIT_OK
 
     @staticmethod
@@ -3803,16 +3936,32 @@ class Program:
         # command (spec, section 8): an option, `--`, a word with one dash or an empty line select the
         # default command, whose words the rest are; a bare word further on is no command and no operand.
         default = self._default()
+        # A global option selects no command: after global options only, --help and --version select their
+        # command as in first place, the options being that command's (agent-cli/v2 2.22.0, section 6).
+        at = _leading_globals(argv)
+        if 0 < at < len(argv) and argv[at] in ("--help", "--version"):
+            argv = [argv[at]] + argv[:at] + argv[at + 1:]
+        if argv and argv[0] in ("--help", "--version"):
+            # As the first word, each is its command spelled as an option, the rest of the line its own:
+            # `--version --help` is the help of version, `--help --version` an option help lacks.
+            words.append("help" if argv[0] == "--help" else "version")
+            index = 1
         implicit = default is not None and (not argv or (argv[0].startswith("-") and argv[0] not in ("--help", "--version")))
+        # The command is resolved from the words that start the line, before any option, as in C: a pattern
+        # is its first words (`PROGRAM --json list` names no command, `note --json write` not `note write`).
+        # Bare words after an option are operands of the command those leading words name.
+        leading = None
         while index < len(argv):
             word = argv[index]
-            command, consumed = (default, 0) if implicit else self.resolve(words)
+            command, consumed = (default, 0) if implicit else self.resolve(words if leading is None else words[:leading])
             if command is not None and command["passthrough"] and len(words) == consumed:
                 passthrough = argv[index:]
                 break
             if word == "--":
                 passthrough = argv[index + 1:]
                 break
+            if word.startswith("-") and word != "-" and leading is None:
+                leading = len(words)
             if word.startswith("--") and len(word) > 2:
                 name, separator, value = word.partition("=")
                 definition = next((item for item in GLOBAL_OPTIONS if item["long"] == name), None)
@@ -3844,29 +3993,33 @@ class Program:
                 continue
             words.append(word)
             index += 1
-        # A word that starts with one dash names no command and selects none:
-        # `-x --help` resolves nothing, as in C.
+        if leading is None:
+            leading = len(words)
         if implicit:
             words = list(default["pattern"])
-            consumed = len(words)
-        elif not words and any(name in ("--help", "--version") for name, _ in raw) \
-                and not any(value is _DASH_WORD for _, value in raw):
-            words = ["help"] if any(name == "--help" for name, _ in raw) else ["version"]
-            raw = [(name, value) for name, value in raw if name not in ("--help", "--version")]
-        if not words:
-            raise _fail("INVALID_COMMAND", "No command given.", hint="Run '%s help' or 'describe --summary'.",
-                        hint_arguments=(self.program,))
-        command, consumed = self.resolve(words)
-        if command is None and any(name == "--help" for name, _ in raw) and self._family(words=words):
+            leading = consumed = len(words)
+        elif not argv:
+            # Without a default command, an empty line is the help, as in C.
+            words, leading = ["help"], 1
+        elif leading == 0:
+            # A first word that starts with a dash, --help and --version apart, names no command: options
+            # come after the command's pattern (`PROGRAM list --json`), and a word with one dash selects
+            # nothing either (`-x --help`), as in C.
+            raise _fail("INVALID_COMMAND", "Unknown command '%s'.", argv[0],
+                        hint="Run describe --summary and use one of the listed command identifiers.",
+                        issue=("UNKNOWN_COMMAND", argv[0]))
+        command, consumed = self.resolve(words[:leading])
+        if command is None and any(name == "--help" for name, _ in raw) and self._family(words=words[:leading]):
             # `PROGRAM note --help`: the words name no command, but a family of
             # them, and help was asked for: the help of that family.
-            self._family_words = list(words)
-            words = ["help"]
+            self._family_words = list(words[:leading])
+            words = ["help"] + words[leading:]
             raw = [(name, value) for name, value in raw if name != "--help"]
-            command, consumed = self.resolve(words)
+            command, consumed = self.resolve(words[:1])
         if command is None:
-            raise _fail("INVALID_COMMAND", "Unknown command '%s'.", ' '.join(words),
-                        hint="Run describe --summary and use one of the listed command identifiers.")
+            raise _fail("INVALID_COMMAND", "Unknown command '%s'.", ' '.join(words[:leading]),
+                        hint="Run describe --summary and use one of the listed command identifiers.",
+                        issue=("UNKNOWN_COMMAND", argv[0] if argv else ""))
         # A failure envelope names the resolved command from here on (section 7).
         self.resolved_command_id = command["id"]
         raw_operands = words[consumed:] + passthrough
@@ -3888,21 +4041,25 @@ class Program:
         known = {item["long"]: item for item in command["options"]}
         for name, value in raw:
             if name in seen and not (name in known and known[name]["repeatable"]):
-                raise _fail("VALIDATION_FAILED", "Option %s is given twice.", name, hint="Give each option once.")
+                raise _fail("VALIDATION_FAILED", "Option %s is given twice.", name, hint="Give each option once.",
+                            issue=("DUPLICATE_OPTION", name))
             if value is _DASH_WORD:
                 raise _fail("VALIDATION_FAILED", "Option %s is not supported: options are spelled --name.", name,
-                            hint="Spell an option --name; write an operand that starts with a dash after --.")
+                            hint="Spell an option --name; write an operand that starts with a dash after --.",
+                            issue=("NOT_AN_OPTION", name))
             if value is _BARE_WORD:
                 raise _fail("VALIDATION_FAILED",
                             "'%s' is neither an option nor the value of one: the line names no command and runs the "
                             "default command '%s', whose operands are written after --.",
                             name, command['id'],
-                            hint="Write the command's pattern first, or the operands of the default command after --.")
+                            hint="Write the command's pattern first, or the operands of the default command after --.",
+                            issue=("UNEXPECTED_OPERAND", "operands"))
             seen.add(name)
             declared = known.get(name) or next((item for item in GLOBAL_OPTIONS if item["long"] == name), None)
             if declared is not None and "argument" in declared and value is None:
                 raise _fail("VALIDATION_FAILED", "Option %s needs a value %s.", name, declared['argument']['name'],
-                            hint="Run describe for this command and pass the option's argument.")
+                            hint="Run describe for this command and pass the option's argument.",
+                            issue=("MISSING_VALUE", name))
             if name in RENDERING:
                 rendering.append(name)
             if name == "--format":
@@ -3934,11 +4091,13 @@ class Program:
             elif name in ("--dry-run", "--plan") and isinstance(command["effect"], dict):
                 raise _fail("VALIDATION_FAILED", "Option %s is not supported by '%s': it plans by default.", name,
                             command['id'],
-                            hint="Run without --apply to plan, then add --apply to write.")
+                            hint="Run without --apply to plan, then add --apply to write.",
+                            issue=("UNKNOWN_OPTION", name))
             elif name not in known:
                 raise _fail("VALIDATION_FAILED", "Option %s is not supported by '%s'. Use '%s'.", name, command['id'],
                             usage,
-                            hint="Run describe for this command and use only its declared options.")
+                            hint="Run describe for this command and use only its declared options.",
+                            issue=("UNKNOWN_OPTION", name))
             else:
                 definition = known[name]
                 if "argument" in definition:
@@ -3961,8 +4120,9 @@ class Program:
             help_command = self.command_by_id("help")
             self.resolved_command_id = help_command["id"]
             if fmt == "jsonl" and field is None:
-                raise Failure("VALIDATION_FAILED", "--format jsonl is accepted only by json-records commands, not "
-                              "'help'; add --field to render one member in jsonl.", "Use --format json.")
+                raise _fail("VALIDATION_FAILED", "--format jsonl is accepted only by json-records commands, not "
+                            "'help'; add --field to render one member in jsonl.", hint="Use --format json.",
+                            issue=("RENDERING", "--format"))
             return Invocation(self, help_command, [command["id"]], {}, fmt, compact, non_interactive,
                               [command["id"]], verbose, progress, pager, color, field), help_command
         # dependencies, conflicts, groups; then required; then operands
@@ -3976,17 +4136,17 @@ class Program:
             for other in definition["requires"]:
                 if not enabled(other):
                     raise _fail("VALIDATION_FAILED", "Option %s requires %s.", name, other, hint="Use '%s'.",
-                                hint_arguments=(usage,))
+                                hint_arguments=(usage,), issue=("REQUIRES", name))
             for other in definition["conflictsWith"]:
                 if other.startswith("--"):
                     if enabled(other):
                         raise _fail("VALIDATION_FAILED", "Option %s conflicts with %s.", name, other,
-                                    hint="Use '%s'.", hint_arguments=(usage,))
+                                    hint="Use '%s'.", hint_arguments=(usage,), issue=("CONFLICTS", name))
                 else:
                     position = next((i for i, item in enumerate(command["operands"]) if item["name"] == other), None)
                     if position is not None and len(raw_operands) > position:
                         raise _fail("VALIDATION_FAILED", "Option %s conflicts with the %s operand.", name, other,
-                                    hint="Use '%s'.", hint_arguments=(usage,))
+                                    hint="Use '%s'.", hint_arguments=(usage,), issue=("CONFLICTS", name))
         groups: dict = {}
         for definition in command["options"]:
             if "group" in definition:
@@ -3995,7 +4155,7 @@ class Program:
             present = [name for name in members if enabled(name)]
             if present and len(present) != len(members):
                 raise _fail("VALIDATION_FAILED", "Options %s are given together or not at all.", ', '.join(members),
-                            hint="Use '%s'.", hint_arguments=(usage,))
+                            hint="Use '%s'.", hint_arguments=(usage,), issue=("ALL_OR_NONE", ",".join(members)))
         # The rules the command states itself (spec 2.5), in the same causal
         # slot as the dependencies they extend; exactly-one refuses zero as
         # it refuses two.
@@ -4006,24 +4166,29 @@ class Program:
                 for other in rule["options"][1:]:
                     if not enabled(other):
                         raise _fail("VALIDATION_FAILED", "Option %s requires %s.", rule['options'][0], other,
-                                    hint="Use '%s'.", hint_arguments=(usage,))
+                                    hint="Use '%s'.", hint_arguments=(usage,), issue=("REQUIRES", rule['options'][0]))
             elif rule["kind"] == "at-most-one" and len(present) > 1:
                 raise _fail("VALIDATION_FAILED", "At most one of %s may be given.", listed, hint="Use '%s'.",
-                            hint_arguments=(usage,))
+                            hint_arguments=(usage,), issue=("AT_MOST_ONE", ",".join(rule["options"])))
             elif rule["kind"] == "exactly-one" and len(present) != 1:
                 raise _fail("VALIDATION_FAILED", "Exactly one of %s must be given.", listed, hint="Use '%s'.",
-                            hint_arguments=(usage,))
+                            hint_arguments=(usage,), issue=("EXACTLY_ONE", ",".join(rule["options"])))
         for definition in command["options"]:
             if definition["required"] and definition["long"] not in options:
                 raise _fail("VALIDATION_FAILED", "Option %s is required by '%s'.", definition['long'], command['id'],
-                            hint="Use '%s'.", hint_arguments=(usage,))
+                            hint="Use '%s'.", hint_arguments=(usage,), issue=("REQUIRED_OPTION", definition['long']))
         operands: list = []
         if not command["passthrough"]:
             required = sum(1 for item in command["operands"] if item["required"])
             variadic = any(item["variadic"] for item in command["operands"])
             if len(raw_operands) < required or (not variadic and len(raw_operands) > len(command["operands"])):
+                # The first required operand the line lacks, or the operands as a whole: never the word.
+                absent = next((item["name"] for item in command["operands"][len(raw_operands):] if item["required"]),
+                              None)
                 raise _fail("VALIDATION_FAILED", "Operands do not match '%s'. Use '%s'.", command['id'], usage,
-                            hint="Use the synopsis returned by describe and retry.")
+                            hint="Use the synopsis returned by describe and retry.",
+                            issue=("MISSING_OPERAND", absent) if len(raw_operands) < required and absent
+                            else ("EXTRA_OPERAND", "operands"))
             for position, value in enumerate(raw_operands):
                 item = command["operands"][min(position, len(command["operands"]) - 1)]
                 kind = item.get("type")
@@ -4041,20 +4206,21 @@ class Program:
         if command["outputMode"] == "protocol-stream" and rendering:
             raise _fail("VALIDATION_FAILED", "Command '%s' owns its stdout and refuses %s.", command['id'],
                         rendering[0],
-                        hint="Set MAELYS_CLI_FORMAT=json in the environment to receive its failure envelope as JSON.")
+                        hint="Set MAELYS_CLI_FORMAT=json in the environment to receive its failure envelope as JSON.",
+                        issue=("RENDERING", rendering[0]))
         if fmt == "jsonl" and field is None and command["outputMode"] != "json-records":
             raise _fail("VALIDATION_FAILED",
                         "--format jsonl is accepted only by json-records commands, not '%s'; add --field to render "
                         "one member in jsonl.",
-                        command['id'], hint="Use --format json.")
+                        command['id'], hint="Use --format json.", issue=("RENDERING", "--format"))
         # data is governed by outputSchema; a filtered envelope would not validate
         # against it (spec 2.4). An environment MAELYS_CLI_FORMAT=json applies after
         # parsing and cannot be caught here; main() refuses it too, defensively.
         if field is not None and fmt == "json" and format_requested:
-            raise Failure("VALIDATION_FAILED",
-                          "--field conflicts with --format json: a filtered envelope would not "
-                          "validate against the command's outputSchema.",
-                          "Use --format text or --format jsonl with --field.")
+            raise _fail("VALIDATION_FAILED",
+                        "--field conflicts with --format json: a filtered envelope would not "
+                        "validate against the command's outputSchema.",
+                        hint="Use --format text or --format jsonl with --field.", issue=("RENDERING", "--field"))
         return Invocation(self, command, operands, options, fmt, compact, non_interactive, raw_operands,
                           verbose, progress, pager, color, field, lang), command
 
@@ -4126,10 +4292,11 @@ class Program:
                 if fmt == "json":
                     # Reached only via an environment MAELYS_CLI_FORMAT=json;
                     # an explicit --format json was refused by the parser.
-                    raise Failure("VALIDATION_FAILED",
-                                  "--field conflicts with --format json: a filtered envelope "
-                                  "would not validate against the command's outputSchema.",
-                                  "Use --format text or --format jsonl with --field.")
+                    raise _fail("VALIDATION_FAILED",
+                                "--field conflicts with --format json: a filtered envelope "
+                                "would not validate against the command's outputSchema.",
+                                hint="Use --format text or --format jsonl with --field.",
+                                issue=("RENDERING", "--field"))
                 if command["effect"] != "read":
                     # A command that can write -- a transaction, with or
                     # without --apply, or an execute -- accepts only a member
@@ -4141,13 +4308,15 @@ class Program:
                                     "Option --field is not accepted by '%s': the command can write and its output "
                                     "schema requires no member.",
                                     command_id,
-                                    hint="Run the command without --field and read the member from its result.")
+                                    hint="Run the command without --field and read the member from its result.",
+                                    issue=("RENDERING", "--field"))
                     if invocation.field not in required:
                         raise _fail("VALIDATION_FAILED",
                                     "Option --field names '%s', which '%s' does not always return: a command that "
                                     "can write accepts only a member its output schema requires.",
                                     invocation.field, command_id,
-                                    hint="Use a member the command's output schema requires; describe lists them.")
+                                    hint="Use a member the command's output schema requires; describe lists them.",
+                                    issue=("RENDERING", "--field"))
             data, exit_code = command["handler"](invocation)
             invocation.progress_done()
             if invocation.options.get("--expect") is not None and not invocation._expect_checked \
@@ -4166,7 +4335,7 @@ class Program:
                 if invocation.field not in data:
                     raise _fail("VALIDATION_FAILED", "Option --field names '%s', which '%s' does not have.",
                                 invocation.field, command_id,
-                                hint="Use a top-level member of the command's data.")
+                                hint="Use a top-level member of the command's data.", issue=("RENDERING", "--field"))
                 value = data[invocation.field]
                 if fmt == "jsonl":
                     sys.stdout.write(field_jsonl(value))

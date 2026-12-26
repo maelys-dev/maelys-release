@@ -33,8 +33,10 @@ The program is Python (standard library, 3.9 or later): one
 catalog drives the parser, `help`, `describe` and the shell completion;
 success is a JSON envelope on stdout with `--format json`, failure an
 envelope on stderr; exit 0 completed, 1 failed, 2 a validation that found
-violations. It runs from a checkout at a tag, or installed. Every command, its
-options and effect are in [docs/cli.md](docs/cli.md), generated from `describe`.
+violations. The command comes first and its options after it:
+`maelys-release check DIR --format json`. It runs from a checkout at a tag, or
+installed. Every command, its options and effect are in
+[docs/cli.md](docs/cli.md), generated from `describe`.
 
 For Bash, Zsh or Fish, `maelys-release completion install zsh` shows the files
 the installer would change. Add `--apply` to install, then run the printed
