@@ -169,15 +169,15 @@ def build(context: Context) -> SocleProgram:
                                    " it could not read.")],
                  schema=CHECK_SCHEMA),
         cli.read("outgoing", "outgoing",
-                 "Report the commits about to leave whose author or committer address git made up on this machine;"
-                 " exit 2 when there is one.",
+                 "Report the commits about to leave whose author or committer address git made up on this machine,"
+                 " or that credit a coding tool as an author; exit 2 when there is one.",
                  authorship.handle_outgoing, operands=[DIR_OPERAND],
                  options=[cli.option("--pre-push", "Judge what a push sends to REMOTE, from the refs git hands a"
                                      " pre-push hook on stdin, instead of what HEAD has ahead of its upstream.",
                                      cli.argument("REMOTE"))],
                  schema={"type": "object", "additionalProperties": False,
                          "required": ["valid", "project", "source", "scope", "commits", "fabricated", "local",
-                                      "renamed", "tags", "violations", "notes", "fix"],
+                                      "renamed", "credited", "tags", "violations", "notes", "fix"],
                          "properties": {"valid": {"type": "boolean"}, "project": {"type": "string"},
                                         "source": {"enum": ["head", "pre-push"]},
                                         "scope": {"enum": ["upstream", "untracked", "push"]},
@@ -191,11 +191,16 @@ def build(context: Context) -> SocleProgram:
                                             "type": "object", "additionalProperties": False,
                                             "required": ["commit", "rules"],
                                             "properties": {"commit": {"type": "string"}, "rules": STRINGS}}},
-                                        "renamed": STRINGS, "tags": STRINGS, "violations": STRINGS,
+                                        "renamed": STRINGS,
+                                        "credited": {"type": "array", "items": {
+                                            "type": "object", "additionalProperties": False,
+                                            "required": ["commit", "rules"],
+                                            "properties": {"commit": {"type": "string"}, "rules": STRINGS}}},
+                                        "tags": STRINGS, "violations": STRINGS,
                                         "notes": STRINGS, "fix": {"type": "string"}}}),
         cli.transaction("hook", "hook",
                         "Write the optional pre-push hook that refuses a push sending an address git made up on this"
-                        " machine; plan without --apply.",
+                        " machine, or a commit that credits a coding tool; plan without --apply.",
                         authorship.handle_hook, operands=[DIR_OPERAND],
                         schema={"type": "object", "additionalProperties": False,
                                 "required": ["mode", "project", "path", "action", "wrote", "hook"],
@@ -334,6 +339,10 @@ def build(context: Context) -> SocleProgram:
                                             " accepted only for a file the audit would refuse, named"
                                             " relative to DIR.",
                                             cli.argument("PATH"), repeatable=True, conflicts_with=("--tag",)),
+                                 cli.option("--credited", "A commit this release carries although it credits a"
+                                            " coding tool as an author, already on the default branch; accepted"
+                                            " only for a commit the gate would refuse.",
+                                            cli.argument("COMMIT"), repeatable=True, conflicts_with=("--tag",)),
                                  cli.option("--timeout", "Minutes to wait for the checks of a commit, counted from when the wait"
                                             " starts: a run started by hand has to fit in whole.",
                                             cli.argument("MINUTES", "integer", minimum=1, maximum=240), default="30"),

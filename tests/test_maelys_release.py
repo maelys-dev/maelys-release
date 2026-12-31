@@ -3083,6 +3083,54 @@ class CutTest(unittest.TestCase):
         self.assertTrue(any(entry["message"].startswith("--left is read when the release commit is written")
                             for entry in resumed["gate"]), resumed["gate"])
 
+    def test_a_commit_crediting_a_tool_stops_the_release_until_it_is_named(self) -> None:
+        if not self.signing_key():
+            self.skipTest("ssh-keygen is needed to sign the bump commit")
+        self.fake_gh()
+
+        def credit(subject: str) -> str:
+            tool = "noreply" + "@" + "anthropic.com"
+            self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m",
+                             f"{subject}\n\nCo-Authored-By: Claude <{tool}>")
+            return self.product.git(self.dir, "rev-parse", "--short", "HEAD")
+
+        # Under a tag already: published, and no later release is asked about it.
+        published = credit("published")
+        self.product.git(self.dir, "tag", "-s", "-m", "v1.2.3", "v1.2.3")
+        self.product.write("CHANGELOG.md",
+                           "# Changelog\n\n## 1.3.0 — 2026-09-03\n\n- Next.\n\n## 1.2.3 — 2026-09-03\n\n- Something.\n")
+        self.product.git(self.dir, "add", "-A")
+        self.product.git(self.dir, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "prepare next entry")
+        self.product.git(self.dir, "push", "-q", "origin", "main")
+        data, code = self.cut()
+        self.assertEqual((code, data["ready"]), (maelys_cli.EXIT_OK, True), data)
+        failure = self.refusal(**{"--credited": [published]})
+        self.assertIn("no version tag carries", failure.message)
+        # A maintenance release merged back is published too, and is not the nearest tag.
+        self.product.git(self.dir, "switch", "-q", "-c", "maintenance", "v1.2.3~1")
+        credit("maintained")
+        self.product.git(self.dir, "tag", "-s", "-m", "v1.2.2", "v1.2.2")
+        self.product.git(self.dir, "switch", "-q", "main")
+        self.product.git(self.dir, "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "-m", "back", "maintenance")
+        self.product.git(self.dir, "push", "-q", "origin", "main")
+        data, code = self.cut()
+        self.assertEqual((code, data["ready"]), (maelys_cli.EXIT_OK, True), data)
+        named = credit("not published")
+        self.product.git(self.dir, "push", "-q", "origin", "main")
+        data, code = self.cut()
+        self.assertEqual(code, maelys_cli.EXIT_VIOLATIONS)
+        refused = [entry["message"] for entry in data["gate"] if entry["status"] == "fail"]
+        self.assertEqual(len(refused), 1, refused)
+        self.assertIn(f"--credited {named}", refused[0])
+        data, code = self.cut(**{"--credited": [self.product.git(self.dir, "rev-parse", "HEAD")]})
+        self.assertEqual(code, maelys_cli.EXIT_OK, data)
+        self.assertEqual(data["credited"], [named])
+        self.assertTrue(data["next"].endswith(f" --credited {named}"), data["next"])
+        data, code = self.cut(**{"--apply": True, "--credited": [named]})
+        self.assertEqual(code, maelys_cli.EXIT_OK, data)
+        body = (self.product.work / "fake-bin" / "body.md").read_text(encoding="utf-8")
+        self.assertIn(f"- {named}: Claude as co-author", body)
+
     def test_the_plan_names_a_carrier_to_whoever_is_not_the_signer(self) -> None:
         """The audit needs no key: it is said beside the signing lines, not after them."""
         self.previous_release("1.2.2", "1.2.3", "include/version.h")
