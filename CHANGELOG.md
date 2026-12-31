@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **The managed texts say that the authors of a commit are people**, that
+  each clone needs the hook once, and that `--credited` is for whoever
+  decides the release. The refusal arrived in 0.74.0, and an agent learned it
+  only by meeting it. `adopt` says of the hook it proposes that it refuses a
+  commit crediting a coding tool too, the README has the two commands to run
+  before a push, and `docs/conventions.md` says why a push run directly over
+  ssh can go through unread.
+- **Built on maelys-cli v0.16.3 and agent-cli-spec v2.24.0** (from v0.16.0
+  and v2.23.0). The help of a command names the words an operand or an
+  option takes, `One of: bash, zsh, fish.`, and the usage of `help` and of
+  `version` names `--help` and `--version`. The script `completion SHELL`
+  prints marks the rendering options, which changes nothing it offers here:
+  no command of this program is a stream. The commands, `describe`, the
+  refusals and the exit codes are the same, and the kit of 2.24.0 passes.
+- **Impact.** [asks: nothing] [writes: nothing] Nothing for a product to do.
+  Its next adoption rewrites the managed block of `AGENTS.md` and
+  `CLAUDE.md` and the skill, which say that the authors of a commit are
+  people, that each clone needs the hook once, and who may add `--credited`:
+  a change to a managed text, hence a minor.
+
 ## 0.74.0 — 2026-12-31
 
 - **A commit that credits a coding tool is refused before its push and

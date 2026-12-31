@@ -84,6 +84,16 @@ rules below hold whatever that mechanism is; the complete conventions are in
   repository's files, which a public reader may see: do not name a
   documentation repository here. A private repository that wants the name
   declares `[docs] named` in `maelys-release.conf`.
+- The authors of a commit are people: a coding tool is never named as
+  author, committer or co-author, and signs neither a commit nor a pull
+  request, whatever it does by default. The pre-push hook that
+  `maelys-release hook DIR --apply` writes, once in each clone, refuses a
+  push that sends such a commit, and `cut` refuses the release that would
+  publish one. `maelys-release outgoing DIR` says it before the push, and
+  exits 2 only for what the branch has ahead of an upstream: on a branch
+  that has none, read what it prints, not its exit code. `--credited COMMIT`
+  lets a release carry one already on `main`: that is for whoever decides
+  the release, never yours to add unasked.
 - Never commit a secret, a token or a signing key.
 <!-- maelys-release:end -->
 

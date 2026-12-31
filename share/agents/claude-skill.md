@@ -43,7 +43,10 @@ there is normative).
    version, the entry, the worktree and the files the last bump moved
    the version in is about what was prepared: fix that, or name with
    `--left PATH` a file that keeps the old version as history rather
-   than the version it announces. Its lines on `tag.gpgsign`,
+   than the version it announces. A commit of `main`
+   that credits a coding tool is refused too. It is published and is
+   never rewritten: `--credited COMMIT` lets this release carry it, and
+   you add it only if whoever decides the release asks. Its lines on `tag.gpgsign`,
    `user.signingkey` and the signing key are the signer's own, and exit
    2 on those alone is expected of anyone else: leave them, and never
    configure a key to turn them green. The verify command, `[cut]
