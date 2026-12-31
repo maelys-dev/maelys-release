@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **A commit that credits a coding tool is refused before its push and
+  before a release.** A tool named as author, committer or co-author, or the
+  `Generated with` line it signs with: `outgoing` and the pre-push hook
+  refuse the commit, `check` notes it, and `cut` refuses the release that
+  would publish it, unless `--credited COMMIT` names it, which the pull
+  request then says. Such a line was published in a tag from a machine where
+  the tool's setting had not been turned off. A tool is known by its whole
+  address or login, or by a name no person has: a person called Claude, or
+  whose mailbox holds the word, is an author like any other. `outgoing`
+  returns `credited`, and so does `cut` when the word is used.
+- **`hook` recognises a hook an earlier version wrote** by what it runs, and
+  says it is there; it compared the comment as well.
+- **Impact.** [asks: nothing] [writes: nothing] A hook already in place
+  applies the rule as soon as this version is installed; a first push to a
+  mirror, which sends what a release already published, passes it with
+  `--no-verify`. A product with commits that credit a tool and that no
+  version tag carries is refused by `cut` until each is named with
+  `--credited`.
+
 ## 0.73.0 — 2026-12-27
 
 - **Built on maelys-cli v0.16.0 and agent-cli-spec v2.23.0** (from v0.12.3

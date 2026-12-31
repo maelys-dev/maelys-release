@@ -6,11 +6,11 @@
       "executable": false
     },
     ".github/workflows/ci.yml": {
-      "text": "name: ci\n\n# Created by maelys-release v0.60.0 (0.60.0) and owned by this repository: add\n# jobs next to check; adopt keeps the socle line of check current.\non:\n  push:\n    branches: [main]\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  check:\n    uses: maelys-dev/maelys-release/.github/workflows/check-product.yml@6cfcba8912596c67b16b433a6a267985fca10792 # v0.60.0\n    with:\n      product: maelys-system\n",
+      "text": "name: ci\n\n# Created by maelys-release v0.60.0 (0.60.0) and owned by this repository: add\n# jobs next to check; adopt keeps the socle line of check current.\non:\n  push:\n    branches: [main]\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  check:\n    uses: maelys-dev/maelys-release/.github/workflows/check-product.yml@377c3f982083aa17027c839111e99b02f8468ca7 # v0.60.0\n    with:\n      product: maelys-system\n",
       "executable": false
     },
     ".github/workflows/release.yml": {
-      "text": "name: release\n\n# Managed by maelys-release v0.60.0 (0.60.0). Regenerate with\n# 'maelys-release adopt' of maelys-release; do not edit by hand.\non:\n  push:\n    tags: [\"v*\"]\n  workflow_dispatch:\n    inputs:\n      tag:\n        description: Existing signed tag whose release and Homebrew publication are replayed\n        required: true\n        type: string\n\npermissions:\n  contents: write\n  id-token: write\n  attestations: write\n\njobs:\n  release:\n    uses: maelys-dev/maelys-release/.github/workflows/release.yml@6cfcba8912596c67b16b433a6a267985fca10792 # v0.60.0\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n    with:\n      product: maelys-system\n      tag: ${{ inputs.tag || github.ref_name }}\n",
+      "text": "name: release\n\n# Managed by maelys-release v0.60.0 (0.60.0). Regenerate with\n# 'maelys-release adopt' of maelys-release; do not edit by hand.\non:\n  push:\n    tags: [\"v*\"]\n  workflow_dispatch:\n    inputs:\n      tag:\n        description: Existing signed tag whose release and Homebrew publication are replayed\n        required: true\n        type: string\n\npermissions:\n  contents: write\n  id-token: write\n  attestations: write\n\njobs:\n  release:\n    uses: maelys-dev/maelys-release/.github/workflows/release.yml@377c3f982083aa17027c839111e99b02f8468ca7 # v0.60.0\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n    with:\n      product: maelys-system\n      tag: ${{ inputs.tag || github.ref_name }}\n",
       "executable": false
     },
     "AGENTS.md": {
@@ -54,7 +54,7 @@
     "preflight",
     "<PRODUCT>",
     "--socle-sha",
-    "6cfcba8912596c67b16b433a6a267985fca10792",
+    "377c3f982083aa17027c839111e99b02f8468ca7",
     "--socle-tag",
     "v0.60.0",
     "--format",
@@ -202,7 +202,9 @@
           "git",
           "log",
           "--boundary",
-          "--format=%m%x1f%h%x1f%p%x1f%an%x1f%ae%x1f%cn%x1f%ce",
+          "-z",
+          "--no-show-signature",
+          "--format=%m%x1f%h%x1f%p%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B",
           "HEAD",
           "--not",
           "--ignore-missing",
@@ -212,7 +214,7 @@
       },
       "result": {
         "returncode": 0,
-        "stdout": ">\u001f71b0852\u001f\u001fGolden fixture\u001fgolden@example.invalid\u001fGolden fixture\u001fgolden@example.invalid\n",
+        "stdout": ">\u001f291a239\u001f\u001fGolden fixture\u001fgolden@example.invalid\u001fGolden fixture\u001fgolden@example.invalid\u001fFrozen API fixture\n\u0000",
         "stderr": ""
       }
     },

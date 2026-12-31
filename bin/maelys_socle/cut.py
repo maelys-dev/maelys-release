@@ -15,7 +15,7 @@ import time
 from typing import Callable
 
 from maelys_cli import EXIT_OK, EXIT_VIOLATIONS, Failure, Invocation
-from . import host, reading, socle_origin
+from . import authorship, host, reading, socle_origin
 from .constants import DECLARATION_FILE, FORMER_DECLARATION_FILE, PROGRAM, UNPUBLISHED
 from .context import Context
 from .declarations import Declarations, cut_checks, parse_release, version_tuple
@@ -819,6 +819,50 @@ def moved_pins_named(project: pathlib.Path, entry: str) -> list[tuple[str, str]]
     return found
 
 
+def tool_credits(project: pathlib.Path, tip: str) -> list[dict]:
+    """The commits of TIP that credit a coding tool and that no version tag carries.
+
+    Every version tag, and not the nearest one: a maintenance branch merged
+    back brings commits its own release already published.
+    """
+    read = authorship.commits(project, tip, ["--tags=v[0-9]*"])
+    if read is None:
+        raise Failure("PROCESS_FAILED", f"git could not list the commits of {tip} that no version tag carries.",
+                      "'git log' on that range says why; nothing was judged.")
+    return authorship.credited(read["commits"])
+
+
+def credits_gate(project: pathlib.Path, base: str, named: list[str]) -> tuple[list[tuple[str, str]], list[dict]]:
+    """No release carries a commit crediting a coding tool, unless the operator names that commit.
+
+    The hook refuses such a commit before its push, where taking the line
+    out costs nothing. One that is on the default branch already cannot be
+    changed without rewriting it, so a refusal with no way out would stop
+    every release: the operator names it instead, for this release, and the
+    pull request says so to whoever merges it. A name that covers nothing
+    is refused, as --left refuses one: it would otherwise stay in a script
+    and cover the next.
+    """
+    found = tool_credits(project, "HEAD")
+    accepted = []
+    for name in dict.fromkeys(word.lower() for word in named):
+        entry = next((entry for entry in found if re.fullmatch(r"[0-9a-f]{7,64}", name)
+                      and (entry["commit"].startswith(name) or name.startswith(entry["commit"]))), None)
+        if entry is None:
+            raise Failure("VALIDATION_FAILED", f"--credited {name}: among the commits no version tag carries, none of"
+                                               " that name credits a coding tool.", f"Drop --credited {name}.")
+        if entry not in accepted:
+            accepted.append(entry)
+    gate = []
+    for entry in found:
+        said = f"{entry['commit']} credits a coding tool ({', '.join(entry['rules'])})"
+        gate.append(("note", f"{said}: named with --credited, and said in the pull request") if entry in accepted
+                    else ("fail", f"{said}: {base} carries it and this release would publish it under a tag."
+                                  " Nothing here rewrites it. Whoever decides that this release carries it all the"
+                                  f" same names it: --credited {entry['commit']}"))
+    return gate, accepted
+
+
 def started_by_hand(repository: str, workflow: str, ref: str) -> str:
     return f"gh workflow run {workflow} -R {repository} --ref {ref}"
 
@@ -962,6 +1006,11 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
     branch, base, repository = data["branch"], data["base"], data["repository"]
     resumed = cut_resume(invocation, decl, data, log, timeout, poll, signers)
     if resumed is not None:
+        if invocation.option("--credited", None):
+            resumed[0]["gate"].append({"status": "note",
+                                       "message": "--credited is read when the release commit is written, and this"
+                                                  " one already exists: its pull request says what the word"
+                                                  " covered, and the names given now are not judged"})
         if invocation.option("--left", None):
             # The word was read when the release commit was written, and the
             # pull request says what it covered; the commit on the branch is
@@ -1020,6 +1069,10 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
     gate = required_at(decl, "HEAD") + cut_gate(decl, version, signers) + moved_pins_named(project, body) \
         + release_triggers(decl, repository, base, branch,
                            ["VERSION"] + (["CHANGELOG.md"] if "CHANGELOG.md" in status else []))
+    credits, credited = credits_gate(project, base, list(invocation.option("--credited", None) or []))
+    gate += credits
+    if credited:
+        data["credited"] = [entry["commit"] for entry in credited]
     if not invocation.flag("--apply"):
         # Held before the gate decides, because it needs neither a key nor
         # GitHub: an operator who is not the signer reads the plan whose
@@ -1037,7 +1090,8 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
                                  "message": f"--apply would run {decl.verify_command.replace('TARGET', host_target())}"
                                             " here before writing anything"})
         data["next"] = f"{PROGRAM} cut {shlex.quote(str(project))} {version} --apply" + "".join(
-            f" --left {shlex.quote(name)}" for name in left)
+            f" --left {shlex.quote(name)}" for name in left) + "".join(
+            f" --credited {entry['commit']}" for entry in credited)
         return data, EXIT_OK
     # The gate a product declared for the release runners is held here too,
     # before a branch and a pull request exist. maelys-datalog found the gap
@@ -1127,6 +1181,9 @@ def cut_open(invocation: Invocation, decl: Declarations, data: dict, log, timeou
                        for name in left)
         kept = (f"\n\n`--left` named what keeps {decl.version} as history rather than the version"
                 f" it announces:\n{kept}" if kept else "")
+        if credited:
+            kept += ("\n\n`--credited` named the commits this release carries although they credit a coding"
+                     " tool:\n" + "".join(f"\n- {entry['commit']}: {', '.join(entry['rules'])}" for entry in credited))
         body_file.write_text(f"## {version} — {date}\n\n{body}{kept}\n\n---\n\nOpened by `{PROGRAM} cut`."
                              f" The tag is signed on the merge commit of this pull request, once its checks are"
                              f" green, by `{PROGRAM} cut {project.name} {version} --tag --apply`.\n", encoding="utf-8")
@@ -1207,6 +1264,10 @@ def cut_tag(invocation: Invocation, decl: Declarations, data: dict, log, timeout
     if merge != head:
         gate.append(("note", f"origin/{base} has moved past {merge[:7]}: the tag names the commit whose checks"
                              " were read, not the head of the branch"))
+    # Said and not refused: the word was asked for when the release was
+    # opened, and what joined the branch since is in its own pull request.
+    gate.extend(("note", f"{entry['commit']} credits a coding tool ({', '.join(entry['rules'])}), and this tag"
+                         " carries it") for entry in tool_credits(project, merge))
     if git("ls-remote", "--tags", "origin", f"refs/tags/{tag}", cwd=project, check=False):
         gate.append(("fail", f"{tag} already exists on origin; a published tag is never moved or recreated"))
     data["gate"] = [{"status": status, "message": message} for status, message in gate]

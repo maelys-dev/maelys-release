@@ -55,7 +55,7 @@
     "<PRODUCT>",
     "--apply",
     "--socle-sha",
-    "6cfcba8912596c67b16b433a6a267985fca10792",
+    "377c3f982083aa17027c839111e99b02f8468ca7",
     "--socle-tag",
     "v0.60.0",
     "--format",
@@ -203,7 +203,9 @@
           "git",
           "log",
           "--boundary",
-          "--format=%m%x1f%h%x1f%p%x1f%an%x1f%ae%x1f%cn%x1f%ce",
+          "-z",
+          "--no-show-signature",
+          "--format=%m%x1f%h%x1f%p%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B",
           "HEAD",
           "--not",
           "--ignore-missing",
@@ -213,7 +215,7 @@
       },
       "result": {
         "returncode": 0,
-        "stdout": ">\u001f4b6c16e\u001f\u001fGolden fixture\u001fgolden@example.invalid\u001fGolden fixture\u001fgolden@example.invalid\n",
+        "stdout": ">\u001f4b6c16e\u001f\u001fGolden fixture\u001fgolden@example.invalid\u001fGolden fixture\u001fgolden@example.invalid\u001fFrozen API fixture\n\u0000",
         "stderr": ""
       }
     },
