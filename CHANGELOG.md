@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.74.0 — 2026-12-31
 
 - **A commit that credits a coding tool is refused before its push and
   before a release.** A tool named as author, committer or co-author, or the
