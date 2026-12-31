@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.75.0 — 2026-12-31
 
 - **The managed texts say that the authors of a commit are people**, that
   each clone needs the hook once, and that `--credited` is for whoever
