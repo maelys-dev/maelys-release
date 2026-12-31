@@ -45,6 +45,16 @@ needed. Rerun the installation after updating maelys-release to refresh the
 catalog. `maelys-release completion SHELL` prints the script for manual setup.
 To apply a specific reviewed plan, pass its fingerprint with `--apply --expect`.
 
+### Before a push
+
+`maelys-release outgoing DIR` says whether the commits about to leave carry
+an address made up on this machine, or credit a coding tool as an author. It
+exits 2 when one that the branch has ahead of its upstream does; on a branch
+with no upstream it says what it found and exits 0. `maelys-release hook DIR --apply` writes a
+pre-push hook that asks it at every push. It is optional and local: each
+clone needs it once, and `git push --no-verify` passes it once. The rules are
+in [docs/conventions.md](docs/conventions.md#the-address-a-commit-carries).
+
 ### Installing it, or running it from a checkout
 
 ```sh

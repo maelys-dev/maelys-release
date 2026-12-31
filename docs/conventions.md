@@ -357,17 +357,31 @@ checked out. An address under a private name, and one address under two
 names, are said there too and never refuse. A push that sends none of this
 passes in silence. `git push --no-verify` passes the hook once.
 
+**The hook belongs to one clone.** git copies no hook: each new clone needs
+`maelys-release hook DIR --apply` once, and every worktree of a clone shares
+the hook of that clone.
+
 **The hook fails open**, in those words: where `maelys-release` is not
-installed it does nothing, silently; where the command does not complete —
-a broken installation, an older one that has no `outgoing`, a ref git
-cannot list — it says so on stderr in one line, `pre-push: maelys-release
-did not read this push`, and lets the push through. Only its verdict
-refuses, so a broken installation never holds a repository's pushes, and a
-check that did not run is never read as one that passed. `hook` never
-overwrites a `pre-push` this repository wrote, writes nothing where
-`core.hooksPath` is set — that directory is shared or tracked — and says
-`nothing written` in its last line whenever it wrote nothing, with the
-lines to add by hand.
+installed, or is installed where the shell that runs the push does not
+look, it does nothing, silently; where the command does not complete — a
+broken installation, an older one that has no `outgoing`, a ref git
+cannot list — it says so on stderr in one line, `pre-push:
+maelys-release did not read this push`, and lets the push through. Only
+its verdict refuses, so a broken installation never holds a repository's
+pushes, and a check that did not run is never read as one that passed.
+`hook` never overwrites a `pre-push` this repository wrote, writes
+nothing where `core.hooksPath` is set — that directory is shared or
+tracked — and says `nothing written` in its last line whenever it wrote
+nothing, with the lines to add by hand.
+
+**A push run directly over ssh may not find the command.** `ssh HOST
+'git push'` runs a shell that is neither a login shell nor interactive,
+and reads no login profile: on a machine whose `~/.zprofile` alone adds
+Homebrew to `PATH`, the hook does not find `maelys-release` and that
+push goes through unread. `ssh HOST 'command -v maelys-release'` prints
+the path where the hook would find it, and prints nothing, with exit 1,
+where it would not. `~/.zshenv`, which zsh reads for such a command too,
+is where the directory is added.
 
 `outgoing DIR` alone reads `HEAD` as `check` does and exits 2 only for
 what the branch has ahead of its upstream: without one it says what it

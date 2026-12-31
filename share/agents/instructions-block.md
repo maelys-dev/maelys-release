@@ -90,6 +90,16 @@ when it has what they name.
   started from the default branch is refused at `publish`. A replay runs the
   socle that tag pinned; when the socle is at fault, the remedy is a new patch
   release carrying the corrected pin. A tag is never moved or recreated.
+- The authors of a commit are people: a coding tool is never named as
+  author, committer or co-author, and signs neither a commit nor a pull
+  request, whatever it does by default. The pre-push hook that
+  `maelys-release hook DIR --apply` writes, once in each clone, refuses a
+  push that sends such a commit, and `cut` refuses the release that would
+  publish one. `maelys-release outgoing DIR` says it before the push, and
+  exits 2 only for what the branch has ahead of an upstream: on a branch
+  that has none, read what it prints, not its exit code. `--credited COMMIT`
+  lets a release carry one already on `main`: that is for whoever decides
+  the release, never yours to add unasked.
 - Never commit a secret or a key.
 - The prose of this repository lives in `@DOCUMENTS@`, directory
   `@PRODUCT@/`, with a neighbouring checkout at `../@DOCUMENTS_NAME@`.

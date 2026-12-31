@@ -128,7 +128,8 @@ def text_adopt(data: dict) -> str:
         lines.append(f"{verb:<8} {data['moved']} -> {DECLARATION_FILE} (git mv, its history follows)")
     if data.get("hook"):
         lines.append(f"{'hook':<8} optional, and not a managed file: {data['hook']}"
-                     " -- it writes a pre-push hook that refuses a push sending an address made up on this machine")
+                     " -- it writes a pre-push hook that refuses a push sending an address made up on this machine,"
+                     " or a commit that credits a coding tool")
     tag = data["socle"]["tag"]
     scope = "conventions" if data["mechanism"] != SOCLE_MECHANISM else "conventions and release files"
     if data["mode"] == "apply":

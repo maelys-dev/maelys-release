@@ -737,6 +737,14 @@ class SaidToTheAgentTest(unittest.TestCase):
             for only_applied in ("the verify command", "`[cut] after-version`", "GitHub's verdict on the", "the checks"):
                 self.assertIn(only_applied, text.replace("The verify", "the verify"), f"{name}: {only_applied}")
 
+    def test_each_text_says_who_may_let_a_tool_credit_through(self) -> None:
+        for name, text in self.TEXTS.items():
+            self.assertIn("`--credited COMMIT`", text, name)
+            self.assertIn("whoever decides the release", text, name)
+        for name in ("instructions-block.md", "conventions-block.md"):
+            self.assertIn("The authors of a commit are people", self.TEXTS[name], name)
+            self.assertIn("`maelys-release hook DIR --apply` writes, once in each clone", self.TEXTS[name], name)
+
     def test_no_selector_asks_everyone(self) -> None:
         """A prose-only change is taken with the next release: a selector true of every
         repository turned `adopt` to ASKS and a `check` from the new socle to FAIL."""

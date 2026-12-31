@@ -71,6 +71,16 @@ _BARE_WORD = object()
 # stdout. --color shapes the diagnostics on stderr and is accepted.
 RENDERING = ("--format", "--json", "--compact", "--pretty", "--pager", "--field")
 TRISTATE = ("auto", "always", "never")
+
+
+def _shared_options(command: dict) -> list:
+    """The global options completion offers on `command`: all of them, or for a stream the ones it takes,
+    without the rendering options it refuses (C: emit_option_candidates)."""
+    if command["outputMode"] != "protocol-stream":
+        return GLOBAL_OPTIONS
+    return [item for item in GLOBAL_OPTIONS if item["long"] not in RENDERING]
+
+
 SIZE_UNITS = {"": 1, "K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4}
 DURATION_UNITS = {"ms": 1, "s": 1000, "m": 60_000, "h": 3_600_000, "d": 86_400_000}
 # The values C holds in 64 bits: a number past them is refused there, and here.
@@ -192,6 +202,12 @@ _FRAMEWORK_TRANSLATIONS = {
             'Facultatif.',
         "Run '%s --help' for --format, --json, --compact, --non-interactive, --color and the others.":
             "Lancez '%s --help' pour --format, --json, --compact, --non-interactive, --color et les autres.",
+        "Run '%s --help' for --non-interactive, --color, --progress, --verbose and --lang. A stream owns stdout: --format, --json, --compact, --pretty, --pager and --field are refused.":
+            "Lancez '%s --help' pour --non-interactive, --color, --progress, --verbose et --lang. Un flux possède stdout : --format, --json, --compact, --pretty, --pager et --field sont refusées.",
+        'One of: %s.':
+            'Au choix : %s.',
+        "None is read: every word after '%s' goes to the other program, --help and --format included.":
+            "Aucune n'est lue : chaque mot après '%s' part à l'autre programme, --help et --format compris.",
         '%s - commands':
             '%s - commandes',
         '(unavailable in this build)':
@@ -614,10 +630,6 @@ _FRAMEWORK_TRANSLATIONS = {
             "La commande '%s' n'est pas disponible dans cette compilation : %s",
         'Use another build of the product, or another command.':
             'Utilisez une autre compilation du produit, ou une autre commande.',
-        "Command '%s' owns its stdout and refuses %s.":
-            "La commande '%s' possède sa sortie standard et refuse %s.",
-        'Set MAELYS_CLI_FORMAT=json in the environment to receive its failure envelope as JSON.':
-            "Définissez MAELYS_CLI_FORMAT=json dans l'environnement pour recevoir son enveloppe d'échec en JSON.",
         "--format jsonl is accepted only by json-records commands, not '%s'; add --field to render one member in jsonl.":
             "--format jsonl n'est accepté que par les commandes json-records, pas par '%s' ; ajoutez --field pour rendre un membre en jsonl.",
         "--format jsonl is accepted only by json-records commands, not 'help'; add --field to render one member in jsonl.":
@@ -1691,13 +1703,21 @@ def _help_synopsis(usage: str, optional: bool) -> str:
     """The synopsis help shows, one rule over the usage describe gives (C:
     maelys_cli_command_help_synopsis_alloc; spec, section 10): in each
     alternative a " | " separates, every optional option -- a bracketed group
-    that starts with "--" -- leaves the line, and one "[options]" closes the
-    alternative that lost any. The pattern, the operands with their arity or
-    their choices, and the required options stay as usage writes them. A
-    command whose usage names none of its optional options gets "[options]"
-    at the end."""
-    alternatives = []
-    dropped_any = False
+    that starts with "--" and a name -- leaves the line, and one "[options]"
+    stands for them in the alternative that lost any: before the separator
+    "--" or "[-- ...]" when the alternative has one, since no word after it is
+    an option, at its end otherwise. The pattern, the operands with their
+    arity or their choices, the required options and the separator with its
+    operands stay as usage writes them. A command whose usage names none of
+    its optional options gets "[options]" in its last alternative, by the
+    same placement."""
+    def is_option(unit: str) -> bool:
+        return len(unit) > 3 and unit.startswith("[--") and unit[3] not in " ]"
+
+    def opens_operands(unit: str) -> bool:
+        return unit == "--" or (len(unit) > 3 and unit.startswith("[--") and unit[3] in " ]")
+
+    parsed = []
     for alternative in usage.split(" | "):
         units, unit, depth = [], "", 0
         for char in alternative + " ":
@@ -1708,12 +1728,15 @@ def _help_synopsis(usage: str, optional: bool) -> str:
                 continue
             depth += 1 if char == "[" else -1 if char == "]" and depth > 0 else 0
             unit += char
-        kept = [item for item in units if not (item.startswith("[--") and len(item) > 3)]
-        dropped = len(kept) != len(units)
-        dropped_any = dropped_any or dropped
-        alternatives.append(" ".join(kept) + (" [options]" if dropped else ""))
-    if optional and not dropped_any:
-        alternatives[-1] += " [options]"
+        parsed.append(units)
+    dropped_any = any(is_option(unit) for units in parsed for unit in units)
+    alternatives = []
+    for index, units in enumerate(parsed):
+        kept = [unit for unit in units if not is_option(unit)]
+        if len(kept) != len(units) or (index == len(parsed) - 1 and optional and not dropped_any):
+            at = next((place for place, unit in enumerate(kept) if opens_operands(unit)), len(kept))
+            kept.insert(at, "[options]")
+        alternatives.append(" ".join(kept))
     return " | ".join(alternatives)
 
 
@@ -1992,10 +2015,11 @@ def help_width(fmt: str = "text") -> int:
 # completion feels. Each of the three is builtin_complete of c/src/app.c, and _complete below, written in
 # its shell over one table of rows, `|`-separated:
 #   C|INDEX|PATTERN WORDS|ID|KIND    one shown, available command, in catalog order; KIND is c, s for a
-#                                    stream (no shared option) or d for a delegate (__complete is called)
+#                                    stream (no rendering option) or d for a delegate (__complete is called)
 #   O|INDEX|--LONG|FLAGS|VALUES      one option of command INDEX, or of every command when INDEX is g;
 #                                    FLAGS among a (takes an argument), e (its argument is a choice),
-#                                    h (hidden), r (repeatable), or - for none; VALUES space-separated
+#                                    h (hidden), o (a rendering option, which a stream is not offered),
+#                                    r (repeatable), or - for none; VALUES space-separated
 #   P|INDEX|FLAG|VALUES              one operand of command INDEX, in order; FLAG is v when variadic
 # A word the user typed is compared behind an `x` in fish, whose test would read `!`, `(` or `-n` as an
 # operator; bash and zsh compare inside [[ ]], which reads none. And fish 4 reads `?` in a pattern as
@@ -2109,7 +2133,7 @@ _@ID@_complete() {
             done
             for (( i = 0; i < ${#olong[@]}; i++ )); do
                 [[ ${oflags[i]} == *h* ]] && continue
-                [[ ${oflags[i]} == *g* && $bkind == s ]] && continue
+                [[ ${oflags[i]} == *o* && $bkind == s ]] && continue
                 [[ ${oflags[i]} == *r* || $given != *" ${olong[i]} "* ]] && out[${#out[@]}]=${olong[i]}
             done
         elif [[ ( $bid == help || $bid == describe ) && $m -eq 0 ]]; then
@@ -2254,7 +2278,7 @@ _@ID@_complete() {
             done
             for (( i = 1; i <= ${#olong}; i++ )); do
                 [[ ${oflags[i]} == *h* ]] && continue
-                [[ ${oflags[i]} == *g* && $bkind == s ]] && continue
+                [[ ${oflags[i]} == *o* && $bkind == s ]] && continue
                 [[ ${oflags[i]} == *r* || $given != *" ${olong[i]} "* ]] && out+=("${olong[i]}")
             done
         elif [[ ( $bid == help || $bid == describe ) && $m -eq 0 ]]; then
@@ -2457,7 +2481,7 @@ function __@ID@_complete
             while test $i -le $no
                 if string match -q -- '*h*' "$oflags[$i]"
                     true
-                else if string match -q -- '*g*' "$oflags[$i]"; and test "$bkind" = s
+                else if string match -q -- '*o*' "$oflags[$i]"; and test "$bkind" = s
                     true
                 else if string match -q -- '*r*' "$oflags[$i]"; or not contains -- "$olong[$i]" $given
                     set -a out $olong[$i]
@@ -3175,9 +3199,13 @@ class Program:
             seen.add(command["id"])
             self._check_references(command)
             self.catalog.append(command)
-        # usage in help; describe uses the catalog's synopsis
-        self.catalog[0]["usage"] = "help [COMMAND_ID] | --help"
-        self.catalog[1]["usage"] = "version | --version"
+        # The two commands an option also names (C: .synopsis of the built-ins, c/src/app.c). The usage
+        # of help is computed from the usage, so it moves with it: left as the catalog derived it, the
+        # help of `help` and of `version` showed neither `| --help` nor `| --version`.
+        for builtin, usage in ((self.catalog[0], "help [COMMAND_ID] | --help"), (self.catalog[1], "version | --version")):
+            builtin["usage"] = usage
+            builtin["helpUsage"] = _help_synopsis(usage, any(not item["required"] and not item.get("hidden")
+                                                             for item in builtin["options"]))
         # The command a line that names none runs (spec, section 8; C: default_command and
         # validate_default_command), checked before the examples, which are parsed.
         self.default_command = default_command
@@ -3466,6 +3494,11 @@ class Program:
 
     def _option_text(self, item: dict) -> str:
         text = self._tr(item["summary"])
+        # An option that names its value is labelled by that name and says its choices here; one that names
+        # none spells them in its label (C: option_label, option_text).
+        value = item.get("argument")
+        if value and value["name"] != "VALUE" and value["type"] == "choice" and value.get("choices"):
+            text += " " + self._trf("One of: %s.", ", ".join(value["choices"]))
         if "default" in item:
             text += " " + self._trf("Default: %s.", item["default"])
         if item["required"]:
@@ -3536,15 +3569,30 @@ class Program:
             column = max([display_width(item["name"]) for item in command["operands"]
                           if display_width(item["name"]) <= HELP_LABEL_MAXIMUM] or [0])
             text += f"\n{tr('OPERANDS')}\n" + "".join(
-                _help_entry(item["name"], tr(item["summary"]) + ("" if item["required"] else " " + tr("Optional.")),
+                _help_entry(item["name"], tr(item["summary"])
+                            + (" " + self._trf("One of: %s.", ", ".join(item["choices"]))
+                               if item.get("type") == "choice" and item.get("choices") else "")
+                            + ("" if item["required"] else " " + tr("Optional.")),
                             column, width,
                             style=self._style["placeholder"])
                 for item in command["operands"])
         if any(not item.get("hidden") for item in command["options"]):
             text += f"\n{tr('OPTIONS')}\n" + self._options_help(command["options"], width)
-        text += f"\n{tr('GLOBAL OPTIONS')}\n" + _help_paragraph(self._trf(
-            "Run '%s --help' for --format, --json, --compact, --non-interactive, --color and the others.",
-            self.program), width)
+        # A stream owns stdout: its help names the global options it takes and the six it refuses, as C does.
+        # A delegate reads none: every word after its pattern is the other program's, --help included.
+        if command["external"]:
+            sentence = self._trf(
+                "None is read: every word after '%s' goes to the other program, --help and --format included.",
+                self.program + " " + " ".join(command["pattern"]))
+        elif command["outputMode"] == "protocol-stream":
+            sentence = self._trf(
+                "Run '%s --help' for --non-interactive, --color, --progress, --verbose and --lang. A stream owns "
+                "stdout: --format, --json, --compact, --pretty, --pager and --field are refused.", self.program)
+        else:
+            sentence = self._trf(
+                "Run '%s --help' for --format, --json, --compact, --non-interactive, --color and the others.",
+                self.program)
+        text += f"\n{tr('GLOBAL OPTIONS')}\n" + _help_paragraph(sentence, width)
         return text
 
     def _family(self, prefix: Optional[str] = None, words: Optional[list] = None) -> list:
@@ -3745,8 +3793,10 @@ class Program:
         def option_rows(index: str, options: list) -> None:
             for item in options:
                 value = item.get("argument")
+                # `o` marks a rendering option among the global ones: a stream is not offered it.
                 flags = ("a" if value is not None else "") + ("e" if (value or {}).get("type") == "choice" else "") \
-                    + ("h" if item.get("hidden") else "") + ("r" if item["repeatable"] else "")
+                    + ("h" if item.get("hidden") else "") + ("o" if index == "g" and item["long"] in RENDERING else "") \
+                    + ("r" if item["repeatable"] else "")
                 values = self._value_candidates(value) if value is not None else []
                 words.extend([item["long"], *values])
                 details.append(f"O|{index}|{item['long']}|{flags or '-'}|{' '.join(values)}")
@@ -3852,15 +3902,15 @@ class Program:
                           if len(other["pattern"]) > len(previous) and other["pattern"][:len(previous)] == previous]
             if default is not None and not previous and current.startswith("-"):
                 # At the root, a word with a dash may begin the line of the default command.
-                shared = [] if default["outputMode"] == "protocol-stream" else GLOBAL_OPTIONS
-                candidates += [item["long"] for item in default["options"] + shared if not item.get("hidden")]
+                candidates += [item["long"] for item in default["options"] + _shared_options(default)
+                               if not item.get("hidden")]
         elif command["external"]:
             # The words after a delegate's pattern are the delegate's, which this catalog does not hold:
             # none, and never this program's own options (section 9).
             pass
         else:
             after = previous[consumed:]
-            shared = [] if command["outputMode"] == "protocol-stream" else GLOBAL_OPTIONS
+            shared = _shared_options(command)
             expecting = None
             if after and after[-1].startswith("--") and "=" not in after[-1]:
                 expecting = next((item for item in command["options"] + GLOBAL_OPTIONS
@@ -4204,9 +4254,10 @@ class Program:
                         command['unavailable'],
                         hint="Use another build of the product, or another command.")
         if command["outputMode"] == "protocol-stream" and rendering:
-            raise _fail("VALIDATION_FAILED", "Command '%s' owns its stdout and refuses %s.", command['id'],
-                        rendering[0],
-                        hint="Set MAELYS_CLI_FORMAT=json in the environment to receive its failure envelope as JSON.",
+            # The words C refuses it in (maelys_cli_rendering_refused); the issue names the option.
+            raise _fail("VALIDATION_FAILED", "'%s' is a stream command and does not support CLI output rendering.",
+                        command['id'],
+                        hint="Remove rendering flags; stdout is reserved for the declared protocol stream.",
                         issue=("RENDERING", rendering[0]))
         if fmt == "jsonl" and field is None and command["outputMode"] != "json-records":
             raise _fail("VALIDATION_FAILED",
